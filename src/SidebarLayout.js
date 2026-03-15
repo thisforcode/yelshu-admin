@@ -14,14 +14,18 @@ import HomeOutlined from '@mui/icons-material/HomeOutlined';
 import EventOutlined from '@mui/icons-material/EventOutlined';
 import GroupOutlined from '@mui/icons-material/GroupOutlined';
 import QrCode2Outlined from '@mui/icons-material/QrCode2Outlined';
+import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import logo from './assets/logo.jpeg';
 import HeaderBar from './HeaderBar';
+import { useTenant } from './TenantContext';
 
 const drawerWidth = 260;
 
 export default function SidebarLayout({ onLogout }) {
   const location = useLocation();
+  const { tenantLogoUrl } = useTenant();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const logoSource = tenantLogoUrl || logo;
 
   // Close the sidebar on route change (useful for mobile)
   useEffect(() => {
@@ -33,6 +37,7 @@ export default function SidebarLayout({ onLogout }) {
     { to: '/events', label: 'Events', icon: <EventOutlined /> },
     { to: '/users', label: 'Users', icon: <GroupOutlined /> },
     { to: '/bulk-qr-generator', label: 'Bulk QR Generator', icon: <QrCode2Outlined /> },
+    { to: '/settings', label: 'Settings', icon: <SettingsOutlined /> },
   ];
 
   const drawer = (
@@ -89,13 +94,13 @@ export default function SidebarLayout({ onLogout }) {
         {onLogout ? (
           <Toolbar>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-              <img src={logo} alt="Logo" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 8 }} />
+              <img src={logoSource} alt="Logo" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 8 }} />
               <Typography variant="h3" sx={{ fontWeight: 700 }}>Yelshu Admin</Typography>
             </Box>
           </Toolbar>
         ) : (
           <Box sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
-            <img src={logo} alt="Logo" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 8 }} />
+            <img src={logoSource} alt="Logo" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 8 }} />
             <Typography variant="h3" sx={{ fontWeight: 700 }}>Yelshu Admin</Typography>
           </Box>
         )}
@@ -115,7 +120,7 @@ export default function SidebarLayout({ onLogout }) {
       >
         {/* For temporary drawer, the logo header is part of the content */}
         <Box sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <img src={logo} alt="Logo" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 8 }} />
+          <img src={logoSource} alt="Logo" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 8 }} />
           <Typography variant="h3" sx={{ fontWeight: 700 }}>Yelshu Admin</Typography>
         </Box>
         {drawer}

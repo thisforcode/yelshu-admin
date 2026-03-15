@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import EventSelector from './EventSelector';
 import { useTenant } from './TenantContext';
 import AppBar from '@mui/material/AppBar';
@@ -19,6 +20,7 @@ import MenuIcon from '@mui/icons-material/Menu';
 
 export default function HeaderBar({ onLogout, onToggleSidebar }) {
   const { currentUser } = useTenant();
+  const navigate = useNavigate();
   const [anchorEl, setAnchorEl] = useState(null);
   const open = Boolean(anchorEl);
 
@@ -112,7 +114,7 @@ export default function HeaderBar({ onLogout, onToggleSidebar }) {
               </ListItemIcon>
               Help & Support
             </MenuItem>
-            <MenuItem>
+            <MenuItem onClick={() => navigate('/settings')}>
               <ListItemIcon>
                 <Settings fontSize="small" />
               </ListItemIcon>
