@@ -16,6 +16,7 @@ import PublicRegister from './PublicRegister';
 import Login from './Login';
 import Dashboard from './Dashboard';
 import Users from './Users';
+import Settings from './Settings';
 import SidebarLayout from './SidebarLayout';
 
 // Super Admin Components
@@ -116,6 +117,7 @@ function AppContent() {
           <Route path="/create-event" element={<CreateEvent />} />
           <Route path="/edit-event/:eventId" element={<EditEvent />} />
           <Route path="/users" element={<Users />} />
+          <Route path="/settings" element={<Settings />} />
           <Route path="/bulk-qr-generator" element={<BulkQRGenerator />} />
         </Route>
         

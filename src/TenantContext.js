@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { createSuperAdminService } from './services/SuperAdminService';
 
@@ -25,6 +25,44 @@ export const TenantProvider = ({ children }) => {
   const [authError, setAuthError] = useState(null);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [roleLoading, setRoleLoading] = useState(true);
+  const [tenantLogoUrl, setTenantLogoUrl] = useState(null);
+
+  // Fetch tenant doc (logo, name) when tenant user is logged in
+  useEffect(() => {
+    if (!tenantId || isSuperAdmin) {
+      setTenantLogoUrl(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const snap = await getDoc(doc(db, 'tenants', tenantId));
+        if (cancelled) return;
+        if (snap.exists()) {
+          setTenantLogoUrl(snap.data().logoUrl || null);
+        } else {
+          setTenantLogoUrl(null);
+        }
+      } catch (err) {
+        if (!cancelled) setTenantLogoUrl(null);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [tenantId, isSuperAdmin]);
+
+  const refreshTenantInfo = React.useCallback(async () => {
+    if (!tenantId) return;
+    try {
+      const snap = await getDoc(doc(db, 'tenants', tenantId));
+      if (snap.exists()) {
+        setTenantLogoUrl(snap.data().logoUrl || null);
+      } else {
+        setTenantLogoUrl(null);
+      }
+    } catch (err) {
+      console.warn('Failed to refresh tenant info:', err);
+    }
+  }, [tenantId]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -84,6 +122,7 @@ export const TenantProvider = ({ children }) => {
       } else {
         setCurrentUser(null);
         setTenantId(null);
+        setTenantLogoUrl(null);
         setAuthError(null);
         setIsSuperAdmin(false);
         setRoleLoading(false);
@@ -125,7 +164,9 @@ export const TenantProvider = ({ children }) => {
     hasAccess,
     isAuthenticated: !!currentUser,
     isSuperAdmin,
-    roleLoading
+    roleLoading,
+    tenantLogoUrl,
+    refreshTenantInfo
   };
 
   return (
