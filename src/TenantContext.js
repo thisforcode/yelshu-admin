@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from './firebase';
+import { doc, setDoc } from 'firebase/firestore';
+import { auth, db } from './firebase';
+import { createSuperAdminService } from './services/SuperAdminService';
 
 // Create the context
 const TenantContext = createContext();
@@ -21,27 +23,78 @@ export const TenantProvider = ({ children }) => {
   const [selectedEventId, setSelectedEventId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [roleLoading, setRoleLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
       console.log('Auth state changed:', user ? 'authenticated' : 'not authenticated');
       
       if (user) {
         setCurrentUser(user);
-        setTenantId(user.uid); // Using user UID as tenant ID
         setAuthError(null);
+        
+        // Check if user is super admin first; super admins are not tenants
+        setRoleLoading(true);
+        try {
+          const superAdminService = createSuperAdminService();
+          const isSuper = await superAdminService.isSuperAdmin(user.email);
+          setIsSuperAdmin(isSuper);
+          // Only set tenantId for non–super-admin users (tenant ID = user UID)
+          setTenantId(isSuper ? null : user.uid);
+          // Ensure tenant metadata doc exists so super admin can list and count tenants
+          if (!isSuper && user.uid) {
+            try {
+              const now = new Date().toISOString();
+              await setDoc(
+                doc(db, 'tenants', user.uid),
+                {
+                  id: user.uid,
+                  name: user.displayName || user.email || user.uid,
+                  email: user.email || null,
+                  updatedAt: now
+                },
+                { merge: true }
+              );
+              // Store email in profile subcollection so super admin can show it when tenant doc is missing
+              await setDoc(
+                doc(db, 'tenants', user.uid, 'profile', 'me'),
+                {
+                  email: user.email || null,
+                  displayName: user.displayName || null,
+                  updatedAt: now
+                },
+                { merge: true }
+              );
+            } catch (metaErr) {
+              console.warn('Could not ensure tenant metadata:', metaErr);
+            }
+          }
+          console.log('Super admin check:', { email: user.email, isSuperAdmin: isSuper });
+        } catch (error) {
+          console.error('Error checking super admin status:', error);
+          setIsSuperAdmin(false);
+          setTenantId(user.uid);
+        } finally {
+          setRoleLoading(false);
+        }
+        
         // Update session storage to maintain consistency
         sessionStorage.setItem('user', JSON.stringify(user));
       } else {
         setCurrentUser(null);
         setTenantId(null);
         setAuthError(null);
+        setIsSuperAdmin(false);
+        setRoleLoading(false);
         sessionStorage.removeItem('user');
       }
       setLoading(false);
     }, (error) => {
       console.error('Auth state change error:', error);
       setAuthError(error);
+      setIsSuperAdmin(false);
+      setRoleLoading(false);
       setLoading(false);
     });
 
@@ -70,7 +123,9 @@ export const TenantProvider = ({ children }) => {
     authError,
     getTenantCollection,
     hasAccess,
-    isAuthenticated: !!currentUser
+    isAuthenticated: !!currentUser,
+    isSuperAdmin,
+    roleLoading
   };
 
   return (

@@ -1,10 +1,9 @@
-import './Users.css';
-import './NoEventSelected.css';
 import { useEffect, useState } from 'react';
 import { useTenant } from './TenantContext';
 import { createTenantDataService } from './services/TenantDataService';
 import { QRCodeCanvas } from 'qrcode.react';
 import Papa from 'papaparse';
+import './Users.css';
 
 export default function Users() {
   const { tenantId, selectedEventId } = useTenant();
@@ -350,64 +349,48 @@ export default function Users() {
 
   if (!selectedEventId) {
     return (
-      <div className="users-container">
-        <div className="no-event-selected">
-          <div className="no-event-icon">
-            <i className="fas fa-calendar-times"></i>
-          </div>
-          <div className="no-event-content">
-            <h3>No Event Selected</h3>
-            <p>Please select an event from the header dropdown to view and manage users.</p>
-          </div>
+      <div className="users-page">
+        <div className="users-no-event">
+          <div style={{ fontSize: 48, color: '#9ca3af', marginBottom: 20 }}><i className="fas fa-calendar-times"></i></div>
+          <h3 style={{ fontSize: '1.5rem', fontWeight: 600, color: '#4b5563', margin: '0 0 8px 0' }}>No Event Selected</h3>
+          <p style={{ fontSize: '1rem', color: '#6b7280', maxWidth: 400, margin: 0 }}>Please select an event from the header dropdown to view and manage users.</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="users-container">
+    <div className="users-page">
       {migrationNeeded && (
-        <div className="migration-notice">
-          <div className="migration-icon">
-            <i className="fas fa-database"></i>
-          </div>
-          <div className="migration-content">
-            <h3>Data Migration Required</h3>
-            <p>Your existing users data needs to be migrated to the new tenant-based system. This is a one-time process.</p>
-            <button onClick={handleMigrateData} className="migrate-btn" disabled={loading}>
-              {loading ? (
-                <>
-                  <div className="spinner-small"></div>
-                  Migrating...
-                </>
-              ) : (
-                <>
-                  <i className="fas fa-arrow-right"></i>
-                  Migrate Users Data Now
-                </>
-              )}
+        <div className="users-migration-banner">
+          <div style={{ fontSize: 28, color: '#ea580c' }}><i className="fas fa-database"></i></div>
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#9a3412', margin: '0 0 8px 0' }}>Data Migration Required</h3>
+            <p style={{ color: '#9a3412', marginBottom: 16 }}>Your existing users data needs to be migrated to the new tenant-based system. This is a one-time process.</p>
+            <button type="button" onClick={handleMigrateData} className="users-pagination-btn" style={{ background: 'linear-gradient(to right, #ea580c, #dc2626)', color: '#fff', border: 'none' }} disabled={loading}>
+              {loading ? 'Migrating...' : <><i className="fas fa-arrow-right" style={{ marginRight: 8 }}></i>Migrate Users Data Now</>}
             </button>
           </div>
         </div>
       )}
-      
-      <div className="users-header-row">
-        <h1 className="users-title">Admin Dashboard</h1>
+
+      <div className="users-toolbar">
+        <h1 style={{ fontSize: '2rem', fontWeight: 700, margin: 0 }}>Admin Dashboard</h1>
         <div className="users-actions">
-          <button className="users-upload-btn" onClick={handleBulkUploadClick}>Bulk Upload CSV</button>
-          <button className="users-add-btn" onClick={handleAddUserClick}>Add User</button>
+          <button type="button" className="users-pagination-btn" onClick={handleBulkUploadClick}>Bulk Upload CSV</button>
+          <button type="button" className="users-pagination-btn" style={{ background: '#2563eb', color: '#fff', border: 'none' }} onClick={handleAddUserClick}>Add User</button>
         </div>
       </div>
-      <div style={{ margin: '16px 0', display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div className="users-search-row">
         <input
           type="text"
           placeholder="Search users..."
           value={searchTerm}
           onChange={e => { setSearchTerm(e.target.value); setPage(1); }}
-          style={{ padding: 8, minWidth: 220, borderRadius: 4, border: '1px solid #ccc' }}
+          className="users-search-input"
         />
       </div>
-      <div className="users-table-wrapper">
+      <div className="users-table-wrap">
         <table className="users-table">
           <thead>
             <tr>
@@ -430,17 +413,17 @@ export default function Users() {
                   <td data-label="Email">{user.email}</td>
                   <td data-label="Mobile">{user.mobile}</td>
                   <td data-label="Guest Type">{user.guestType}</td>
-                  <td data-label="Actions" className="users-actions-icons">
-                    <button type="button" className="icon-btn" title="Edit" onClick={() => handleEditUserClick(user)}>
-                      <span className="material-icons" aria-hidden>edit</span>
+                  <td data-label="Actions" className="users-actions-cell">
+                    <button type="button" className="users-btn-icon primary" title="Edit" onClick={() => handleEditUserClick(user)}>
+                      <span className="material-icons" style={{ fontSize: 20 }} aria-hidden>edit</span>
                       <span className="sr-only">Edit</span>
                     </button>
-                    <button type="button" className="icon-btn" title="QR Code" onClick={() => handleShowQR(user.id)}>
-                      <span className="material-icons" aria-hidden>qr_code_2</span>
+                    <button type="button" className="users-btn-icon primary" title="QR Code" onClick={() => handleShowQR(user.id)}>
+                      <span className="material-icons" style={{ fontSize: 20 }} aria-hidden>qr_code_2</span>
                       <span className="sr-only">QR</span>
                     </button>
-                    <button type="button" className="icon-btn danger" title="Delete" onClick={() => handleDeleteUser(user.id)}>
-                      <span className="material-icons" aria-hidden>delete</span>
+                    <button type="button" className="users-btn-icon danger" title="Delete" onClick={() => handleDeleteUser(user.id)}>
+                      <span className="material-icons" style={{ fontSize: 20 }} aria-hidden>delete</span>
                       <span className="sr-only">Delete</span>
                     </button>
                   </td>
@@ -449,80 +432,76 @@ export default function Users() {
             )}
           </tbody>
         </table>
-        <div className="users-pagination" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
-          <div className="users-pagination-count">
+        <div className="users-pagination">
+          <div style={{ padding: '6px 0' }}>
             {totalCount > 0 ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, totalCount)} of ${totalCount}` : '0–0 of 0'}
           </div>
-          <div className="users-pagination-controls" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button className="users-page-btn" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1 || loading}>Prev</button>
+          <div className="users-pagination-controls">
+            <button type="button" className="users-pagination-btn" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1 || loading}>Prev</button>
             <span>Page {page}</span>
-            <button className="users-page-btn" onClick={() => setPage(p => (p * pageSize < totalCount ? p + 1 : p))} disabled={page * pageSize >= totalCount || loading}>Next</button>
-            <span className="users-rows-label" style={{ marginLeft: 16 }}>Rows per page:</span>
-            <select className="users-rows-select" value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }} disabled={loading}>
+            <button type="button" className="users-pagination-btn" onClick={() => setPage(p => (p * pageSize < totalCount ? p + 1 : p))} disabled={page * pageSize >= totalCount || loading}>Next</button>
+            <span style={{ marginLeft: 16 }}>Rows per page:</span>
+            <select style={{ border: '1px solid #d1d5db', padding: '6px 8px', borderRadius: 6, background: '#fff' }} value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }} disabled={loading}>
               {[5, 10, 20, 50].map(sz => <option key={sz} value={sz}>{sz}</option>)}
             </select>
           </div>
         </div>
       </div>
 
-      {/* Add User Modal */}
       {showAddModal && (
         <div className="users-modal-overlay">
-          <div className="users-modal">
-            <h2>{editUserId ? 'Edit User' : 'Add User'}</h2>
-            <form onSubmit={handleAddUserSubmit} className="users-modal-form" autoComplete="off">
-              <label>
+          <div className="users-modal-content">
+            <h2 style={{ margin: '0 0 16px 0', fontSize: '1.5rem', fontWeight: 600 }}>{editUserId ? 'Edit User' : 'Add User'}</h2>
+            <form onSubmit={handleAddUserSubmit} autoComplete="off">
+              <label className="users-form-group">
                 Name:
                 <input name="name" value={newUser.name} onChange={handleInputChange} required />
               </label>
-              <label>
+              <label className="users-form-group">
                 Email:
                 <input name="email" type="email" value={newUser.email} onChange={handleInputChange} />
               </label>
-              <label>
+              <label className="users-form-group">
                 Mobile:
                 <input name="mobile" value={newUser.mobile} onChange={handleInputChange} required pattern="^\d{10}$" maxLength="10" />
               </label>
-              <label>
+              <label className="users-form-group">
                 Guest Type:
                 <input name="guestType" value={newUser.guestType} onChange={handleInputChange} />
               </label>
-              {formError && <div style={{ color: 'red', fontSize: '0.95rem', marginTop: '-8px' }}>{formError}</div>}
-              <div className="users-modal-actions">
-                <button type="button" onClick={handleCloseModal} disabled={adding}>Cancel</button>
-                <button type="submit" disabled={adding}>{adding ? (editUserId ? 'Saving...' : 'Adding...') : (editUserId ? 'Save Changes' : 'Add User')}</button>
+              {formError && <div className="users-error-text">{formError}</div>}
+              <div className="users-form-actions">
+                <button type="button" className="users-pagination-btn" onClick={handleCloseModal} disabled={adding}>Cancel</button>
+                <button type="submit" className="users-pagination-btn" style={{ background: '#2563eb', color: '#fff', border: 'none' }} disabled={adding}>{adding ? (editUserId ? 'Saving...' : 'Adding...') : (editUserId ? 'Save Changes' : 'Add User')}</button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* Bulk Upload Modal */}
       {showBulkModal && (
         <div className="users-modal-overlay">
-          <div className="users-modal" style={{ minWidth: 600, maxWidth: 900 }}>
-            <h2>Bulk Upload Users (CSV)</h2>
+          <div className="users-modal-content users-bulk-modal">
+            <h2 style={{ margin: '0 0 16px 0', fontSize: '1.5rem', fontWeight: 600 }}>Bulk Upload Users (CSV)</h2>
             {bulkRows.length === 0 ? (
               <>
-                <input className="bulk-upload-file" type="file" accept=".csv" onChange={handleBulkFileChange} />
-                <div className="bulk-upload-info">
-                  CSV columns: <b>name</b>, <b>email</b>, <b>mobile</b>, <b>guestType</b>
-                </div>
-                <div className="users-modal-actions" style={{ marginTop: 24 }}>
-                  <button type="button" onClick={() => setShowBulkModal(false)} disabled={bulkUploading}>Cancel</button>
+                <input style={{ marginBottom: 16, display: 'block' }} type="file" accept=".csv" onChange={handleBulkFileChange} />
+                <div style={{ color: '#4b5563', fontSize: 14, marginBottom: 8 }}>CSV columns: <b>name</b>, <b>email</b>, <b>mobile</b>, <b>guestType</b></div>
+                <div className="users-form-actions" style={{ marginTop: 24 }}>
+                  <button type="button" className="users-pagination-btn" onClick={() => setShowBulkModal(false)} disabled={bulkUploading}>Cancel</button>
                 </div>
               </>
             ) : (
               <>
-                <div className="bulk-upload-summary">
+                <div style={{ marginBottom: 8, fontWeight: 500 }}>
                   {bulkInvalidCount > 0 ? (
-                    <span style={{ color: 'red' }}>{bulkInvalidCount} invalid record{bulkInvalidCount > 1 ? 's' : ''} (highlighted below)</span>
+                    <span className="users-error-text" style={{ margin: 0 }}>{bulkInvalidCount} invalid record{bulkInvalidCount > 1 ? 's' : ''} (highlighted below)</span>
                   ) : (
-                    <span style={{ color: 'green' }}>All records valid</span>
+                    <span style={{ color: '#059669' }}>All records valid</span>
                   )}
                 </div>
-                <div style={{ maxHeight: 350, overflow: 'auto', border: '1px solid #eee', borderRadius: 6 }}>
-                  <table className="bulk-upload-table" style={{ minWidth: 600, width: '100%' }}>
+                <div className="users-bulk-table-wrap">
+                  <table className="users-bulk-table">
                     <thead>
                       <tr>
                         <th>Name</th>
@@ -534,33 +513,33 @@ export default function Users() {
                     </thead>
                     <tbody>
                       {bulkRows.map((r, idx) => (
-                        <tr key={idx} className={r.isValid ? '' : 'invalid-row'}>
+                        <tr key={idx} className={r.isValid ? '' : 'invalid'}>
                           <td>
-                            <input type="text" value={r.row.name} onChange={e => handleBulkEdit(idx, 'name', e.target.value)} className="bulk-upload-input" style={r.errors.name ? { borderColor: 'red' } : {}} />
-                            {r.errors.name && <div style={{ color: 'red', fontSize: 12 }}>{r.errors.name}</div>}
+                            <input type="text" value={r.row.name} onChange={e => handleBulkEdit(idx, 'name', e.target.value)} className={r.errors.name ? 'error' : ''} />
+                            {r.errors.name && <div className="cell-error">{r.errors.name}</div>}
                           </td>
                           <td>
-                            <input type="email" value={r.row.email} onChange={e => handleBulkEdit(idx, 'email', e.target.value)} className="bulk-upload-input" style={r.errors.email ? { borderColor: 'red' } : {}} />
-                            {r.errors.email && <div style={{ color: 'red', fontSize: 12 }}>{r.errors.email}</div>}
+                            <input type="email" value={r.row.email} onChange={e => handleBulkEdit(idx, 'email', e.target.value)} className={r.errors.email ? 'error' : ''} />
+                            {r.errors.email && <div className="cell-error">{r.errors.email}</div>}
                           </td>
                           <td>
-                            <input type="text" value={r.row.mobile} onChange={e => handleBulkEdit(idx, 'mobile', e.target.value)} className="bulk-upload-input" style={r.errors.mobile ? { borderColor: 'red' } : {}} maxLength={10} />
-                            {r.errors.mobile && <div style={{ color: 'red', fontSize: 12 }}>{r.errors.mobile}</div>}
+                            <input type="text" value={r.row.mobile} onChange={e => handleBulkEdit(idx, 'mobile', e.target.value)} className={r.errors.mobile ? 'error' : ''} maxLength={10} />
+                            {r.errors.mobile && <div className="cell-error">{r.errors.mobile}</div>}
                           </td>
                           <td>
-                            <input type="text" value={r.row.guestType} onChange={e => handleBulkEdit(idx, 'guestType', e.target.value)} className="bulk-upload-input" />
+                            <input type="text" value={r.row.guestType} onChange={e => handleBulkEdit(idx, 'guestType', e.target.value)} />
                           </td>
                           <td>
-                            <button type="button" onClick={() => handleBulkRemove(idx)}>Remove</button>
+                            <button type="button" style={{ background: '#fef2f2', color: '#b91c1c', border: 'none', borderRadius: 6, padding: '6px 14px', fontSize: 14, cursor: 'pointer' }} onClick={() => handleBulkRemove(idx)}>Remove</button>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-                <div className="users-modal-actions" style={{ marginTop: 18 }}>
-                  <button type="button" onClick={() => setShowBulkModal(false)} disabled={bulkUploading}>Cancel</button>
-                  <button type="button" onClick={handleBulkSubmit} disabled={bulkUploading || bulkRows.filter(r => r.isValid).length === 0}>
+                <div className="users-form-actions" style={{ marginTop: 16 }}>
+                  <button type="button" className="users-pagination-btn" onClick={() => setShowBulkModal(false)} disabled={bulkUploading}>Cancel</button>
+                  <button type="button" className="users-pagination-btn" style={{ background: '#2563eb', color: '#fff', border: 'none' }} onClick={handleBulkSubmit} disabled={bulkUploading || bulkRows.filter(r => r.isValid).length === 0}>
                     {bulkUploading ? 'Uploading...' : `Save ${bulkRows.filter(r => r.isValid).length} Valid User(s)`}
                   </button>
                 </div>
@@ -569,18 +548,17 @@ export default function Users() {
           </div>
         </div>
       )}
-      {/* QR Code Modal */}
       {showQRModal && (
         <div className="users-modal-overlay">
-          <div className="users-modal" style={{ textAlign: 'center', minWidth: 320 }}>
-            <h2>User QR Code</h2>
+          <div className="users-modal-content" style={{ minWidth: 320, textAlign: 'center' }}>
+            <h2 style={{ margin: '0 0 16px 0', fontSize: '1.5rem', fontWeight: 600 }}>User QR Code</h2>
             <div style={{ margin: '20px 0', position: 'relative', display: 'inline-block', width: 200, height: 200 }}>
               {qrUserId && (
                 <>
                   <QRCodeCanvas value={qrUserId} size={200} style={{ display: 'block' }} />
-                  <img 
-                    src={require('./assets/logo.jpeg')} 
-                    alt="Logo" 
+                  <img
+                    src={require('./assets/logo.jpeg')}
+                    alt="Logo"
                     style={{
                       position: 'absolute',
                       top: '50%',
@@ -588,19 +566,19 @@ export default function Users() {
                       transform: 'translate(-50%, -50%)',
                       width: 44,
                       height: 44,
-                      borderRadius: '8px',
+                      borderRadius: 8,
                       objectFit: 'contain',
                       background: '#fff',
                       padding: 2,
-                      boxShadow: '0 2px 8px rgba(0,0,0,0.10)',
+                      boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
                       zIndex: 2
                     }}
                   />
                 </>
               )}
             </div>
-            <div className="users-modal-actions">
-              <button type="button" onClick={handleCloseQR}>Close</button>
+            <div className="users-form-actions">
+              <button type="button" className="users-pagination-btn" onClick={handleCloseQR}>Close</button>
             </div>
           </div>
         </div>

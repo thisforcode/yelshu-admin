@@ -1,90 +1,73 @@
+/* CSS variables for theme (used by Events.css and others) */
+:root {
+  --royal-blue: #4169E1;
+  --royal-blue-hover: #355fc1;
+  --royal-blue-active: #2d4fb0;
+}
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
 }
 
-/* Global button styles to match the Material theme (royal blue) */
-:root {
-  --royal-blue: #4169E1;
-  --royal-blue-hover: #355fc1;
-  --royal-blue-active: #2d4fb0;
-  --royal-blue-opaque: rgba(65,105,225,0.04);
+/* Responsive users table: card layout on small screens */
+@media (max-width: 640px) {
+  .users-table {
+    border: 0;
+  }
+  .users-table thead {
+    display: none;
+  }
+  .users-table tbody {
+    display: block;
+  }
+  .users-table tr {
+    display: block;
+    border: 1px solid #e5e7eb;
+    border-radius: 0.625rem;
+    margin: 0.625rem 0;
+    padding: 0.625rem 0.75rem;
+  }
+  .users-table tr:not(:last-child) {
+    border-bottom: 1px solid #e5e7eb;
+  }
+  .users-table td {
+    display: grid;
+    grid-template-columns: 44% 1fr;
+    gap: 0.5rem;
+    align-items: start;
+    padding: 0.5rem 0.375rem;
+  }
+  .users-table td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: #374151;
+    align-self: center;
+  }
+  .users-table td[data-label="Actions"] {
+    align-items: center;
+    grid-template-columns: 50% 1fr;
+  }
+  .users-table td[data-label="Actions"]::before {
+    align-self: center;
+  }
 }
 
-button,
-input[type="button"],
-input[type="submit"],
-input[type="reset"],
-.btn,
-.button {
-  background-color: var(--royal-blue);
-  color: #ffffff;
-  border: 1px solid var(--royal-blue);
-  padding: 6px 12px;
-  border-radius: 10px;
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-block;
-  text-align: center;
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
 }
-
-button:hover,
-input[type="button"]:hover,
-input[type="submit"]:hover,
-input[type="reset"]:hover,
-.btn:hover,
-.button:hover {
-  background-color: var(--royal-blue-hover);
-  border-color: var(--royal-blue-hover);
-}
-
-button:active,
-input[type="button"]:active,
-input[type="submit"]:active,
-input[type="reset"]:active,
-.btn:active,
-.button:active {
-  background-color: var(--royal-blue-active);
-  border-color: var(--royal-blue-active);
-}
-
-button:disabled,
-input[disabled],
-button[disabled] {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-/* Accessible focus style */
-button:focus,
-input[type="button"]:focus,
-input[type="submit"]:focus,
-input[type="reset"]:focus,
-.btn:focus,
-.button:focus {
-  outline: 3px solid rgba(65,105,225,0.2);
-  outline-offset: 2px;
-}
-
-/* Outlined variant helper: add class .btn-outline */
-.btn-outline,
-.button-outline {
-  background-color: transparent;
-  color: var(--royal-blue);
-  border: 1px solid var(--royal-blue);
-}
-
-.btn-outline:hover,
-.button-outline:hover {
-  background-color: var(--royal-blue-opaque);
-}
-

@@ -1,11 +1,11 @@
-
-
-import './App.css';
 import React, { useState } from 'react';
 import { signOut } from 'firebase/auth';
 import { auth } from './firebase';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { TenantProvider, useTenant } from './TenantContext';
+import Box from '@mui/material/Box';
+import CircularProgress from '@mui/material/CircularProgress';
+import Typography from '@mui/material/Typography';
 
 import BulkQRGenerator from './BulkQRGenerator';
 import Events from './Events';
@@ -18,8 +18,12 @@ import Dashboard from './Dashboard';
 import Users from './Users';
 import SidebarLayout from './SidebarLayout';
 
+// Super Admin Components
+import SuperAdminDashboard from './SuperAdminDashboard';
+import TenantDetail from './TenantDetail';
+
 function AppContent() {
-  const { isAuthenticated, loading } = useTenant();
+  const { isAuthenticated, loading, isSuperAdmin, roleLoading } = useTenant();
   const [user, setUser] = useState(() => {
     const u = sessionStorage.getItem('user');
     return u ? JSON.parse(u) : null;
@@ -43,37 +47,44 @@ function AppContent() {
   };
 
   function PrivateRoute({ children }) {
-    if (loading) return <div>Loading...</div>;
-    return (isAuthenticated || user) ? children : <Navigate to="/login" replace />;
+    if (loading || roleLoading) return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', bgcolor: 'background.default' }}>
+        <Typography color="text.secondary">Loading...</Typography>
+      </Box>
+    );
+    if (!isAuthenticated && !user) return <Navigate to="/login" replace />;
+    // Super admins only use super-admin routes, not tenant dashboard
+    if (isSuperAdmin) return <Navigate to="/super-admin" replace />;
+    return children;
   }
 
   function PublicRoute({ children }) {
-    if (loading) return <div>Loading...</div>;
-    return (!isAuthenticated && !user) ? children : <Navigate to="/dashboard" replace />;
+    if (loading || roleLoading) return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', bgcolor: 'background.default' }}>
+        <Typography color="text.secondary">Loading...</Typography>
+      </Box>
+    );
+    return (!isAuthenticated && !user) ? children : <Navigate to={isSuperAdmin ? "/super-admin" : "/dashboard"} replace />;
   }
 
-  if (loading) {
+  function SuperAdminRoute({ children }) {
+    if (loading || roleLoading) return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', bgcolor: 'background.default' }}>
+        <Typography color="text.secondary">Loading...</Typography>
+      </Box>
+    );
+    if (!isAuthenticated && !user) return <Navigate to="/login" replace />;
+    return isSuperAdmin ? children : <Navigate to="/dashboard" replace />;
+  }
+
+  if (loading || roleLoading) {
     return (
-      <div style={{
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center',
-        height: '100vh',
-        background: '#f8fafc'
-      }}>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{
-            width: 40,
-            height: 40,
-            border: '4px solid #e2e8f0',
-            borderTopColor: '#16233a',
-            borderRadius: '50%',
-            animation: 'spin 1s linear infinite',
-            margin: '0 auto 16px'
-          }}></div>
-          <p style={{ color: '#64748b', fontSize: '16px' }}>Loading...</p>
-        </div>
-      </div>
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', bgcolor: 'background.default' }}>
+        <Box sx={{ textAlign: 'center' }}>
+          <CircularProgress sx={{ mb: 2 }} />
+          <Typography color="text.secondary">Loading...</Typography>
+        </Box>
+      </Box>
     );
   }
 
@@ -85,6 +96,20 @@ function AppContent() {
             <Login onLogin={handleLogin} />
           </PublicRoute>
         } />
+        
+        {/* Super Admin Routes */}
+        <Route path="/super-admin" element={
+          <SuperAdminRoute>
+            <SuperAdminDashboard onLogout={handleLogout} />
+          </SuperAdminRoute>
+        } />
+        <Route path="/super-admin/tenant/:tenantId" element={
+          <SuperAdminRoute>
+            <TenantDetail onLogout={handleLogout} />
+          </SuperAdminRoute>
+        } />
+        
+        {/* Regular Tenant Routes */}
         <Route element={<PrivateRoute><SidebarLayout onLogout={handleLogout} /></PrivateRoute>}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/events" element={<Events />} />
@@ -92,11 +117,17 @@ function AppContent() {
           <Route path="/edit-event/:eventId" element={<EditEvent />} />
           <Route path="/users" element={<Users />} />
           <Route path="/bulk-qr-generator" element={<BulkQRGenerator />} />
-{/* ...existing code... */}
         </Route>
-  {/* Public registration route (no auth required) */}
-  <Route path="/r/:tenantId/:eventId/:token" element={<PublicRegister />} />
-        <Route path="*" element={<Navigate to={(isAuthenticated || user) ? "/dashboard" : "/login"} replace />} />
+        
+        {/* Public registration route (no auth required) */}
+        <Route path="/r/:tenantId/:eventId/:token" element={<PublicRegister />} />
+        <Route path="*" element={
+          <Navigate to={
+            (isAuthenticated || user) 
+              ? (isSuperAdmin ? "/super-admin" : "/dashboard") 
+              : "/login"
+          } replace />
+        } />
       </Routes>
     </Router>
   );

@@ -2,6 +2,7 @@
 import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { getFunctions } from "firebase/functions";
 // Realtime Database removed - using Firestore only
 
 // Your web app's Firebase configuration from environment variables
@@ -39,6 +40,9 @@ export const auth = getAuth(app);
 
 // Initialize Firestore with settings
 export const db = getFirestore(app);
+
+// Initialize Firebase Functions
+export const functions = getFunctions(app, 'asia-south1'); // Match your region
 
 // Note: removed Firestore network debug handlers to avoid noisy logs and unexpected
 // network toggles in production. Firestore will manage offline persistence/network

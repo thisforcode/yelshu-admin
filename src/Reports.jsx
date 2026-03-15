@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTenant } from './TenantContext';
 import { createTenantDataService } from './services/TenantDataService';
-import './Reports.css';
-import './NoEventSelected.css';
 
 // Helper to convert pivot data to CSV
 function pivotDataToCSV(pivotData) {
@@ -90,7 +88,7 @@ function Reports() {
     pivotTableContent = <div>No data available.</div>;
   } else {
     pivotTableContent = (
-      <table className="users-table">
+      <table className="w-full border-collapse rounded-lg overflow-hidden shadow-sm [&_th]:bg-gray-100 [&_th]:text-gray-600 [&_th]:font-semibold [&_th]:p-3 [&_th]:text-sm [&_td]:p-2.5 [&_td]:border-b [&_td]:border-gray-100 [&_tbody_tr:hover]:bg-blue-50/50 [&_tbody_tr:nth-child(even)]:bg-gray-50/80">
         <thead>
           <tr>
             <th>Date</th>
@@ -165,7 +163,7 @@ function Reports() {
         <h2 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span>User Wise Pivot Table</span>
           <button
-            className="export-csv-btn"
+            className="bg-blue-600 text-white border-none rounded py-1 px-3 text-sm font-medium cursor-pointer hover:bg-blue-800 disabled:bg-gray-300 disabled:cursor-not-allowed ml-4"
             style={{ marginLeft: 16, padding: '4px 12px', fontSize: 14 }}
             onClick={exportUserWisePivotToCSV}
             disabled={pivotRows.length === 0}
@@ -173,7 +171,7 @@ function Reports() {
             Export as CSV
           </button>
         </h2>
-        <table className="users-table">
+        <table className="w-full border-collapse rounded-lg overflow-hidden shadow-sm [&_th]:bg-gray-100 [&_th]:text-gray-600 [&_th]:font-semibold [&_th]:p-3 [&_th]:text-sm [&_td]:p-2.5 [&_td]:border-b [&_td]:border-gray-100 [&_tbody_tr:hover]:bg-blue-50/50 [&_tbody_tr:nth-child(even)]:bg-gray-50/80">
           <thead>
             <tr>
               <th>User Name</th>
@@ -207,15 +205,15 @@ function Reports() {
 
   if (!selectedEventId) {
     return (
-      <div className="reports-page">
-        <h1>Reports</h1>
-        <div className="no-event-selected">
-          <div className="no-event-icon">
+      <div>
+        <h1 className="text-2xl font-bold mb-4">Reports</h1>
+        <div className="flex flex-col items-center justify-center text-center py-14 px-5 bg-gray-50 rounded-xl my-5 border-2 border-dashed border-gray-300">
+          <div className="text-5xl text-gray-400 mb-5">
             <i className="fas fa-calendar-times"></i>
           </div>
-          <div className="no-event-content">
-            <h3>No Event Selected</h3>
-            <p>Please select an event from the header dropdown to view reports.</p>
+          <div>
+            <h3 className="text-2xl text-gray-600 font-semibold mb-2">No Event Selected</h3>
+            <p className="text-base text-gray-500 max-w-md mx-auto m-0">Please select an event from the header dropdown to view reports.</p>
           </div>
         </div>
       </div>
@@ -223,40 +221,37 @@ function Reports() {
   }
 
   return (
-    <div className="reports-page">
-      <h1>Reports</h1>
-      <div className="tile-row">
-        <div className="tile">
-          <div className="tile-title">Total Registered Users</div>
-          <div className="tile-value">{loading ? '...' : totalUsers}</div>
+    <div>
+      <h1 className="text-2xl font-bold mb-4">Reports</h1>
+      <div className="flex gap-6 mb-8 flex-wrap">
+        <div className="bg-white rounded-xl shadow-sm min-w-[220px] py-8 px-10 flex flex-col items-center justify-center">
+          <div className="text-lg text-[#22325a] mb-2 font-medium">Total Registered Users</div>
+          <div className="text-4xl font-bold text-blue-600">{loading ? '...' : totalUsers}</div>
         </div>
-        <div className="tile">
-          <div className="tile-title">Check-in Users</div>
-          <div className="tile-value">{loading ? '...' : checkedInUsers}</div>
+        <div className="bg-white rounded-xl shadow-sm min-w-[220px] py-8 px-10 flex flex-col items-center justify-center">
+          <div className="text-lg text-[#22325a] mb-2 font-medium">Check-in Users</div>
+          <div className="text-4xl font-bold text-blue-600">{loading ? '...' : checkedInUsers}</div>
         </div>
       </div>
 
-      {/* Pivot Table */}
-      <div className="grouped-table-section">
-        <h2 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div className="mb-8">
+        <h2 className="flex items-center justify-between mb-4">
           <span>Opted Users by Date and Option</span>
           <button
-            className="export-csv-btn"
-            style={{ marginLeft: 16, padding: '4px 12px', fontSize: 14 }}
+            className="bg-blue-600 text-white border-none rounded py-2 px-4 font-medium cursor-pointer text-sm hover:bg-blue-800 disabled:bg-gray-300 disabled:cursor-not-allowed ml-4"
             disabled={loading || pivotData.rows.length === 0}
             onClick={() => downloadCSV(pivotDataToCSV(pivotData))}
           >
             Export as CSV
           </button>
         </h2>
-        <div className="users-table-wrapper">
+        <div className="w-full overflow-x-auto">
           {pivotTableContent}
         </div>
       </div>
 
-      {/* User Wise Pivot Table Only */}
-      <div className="grouped-table-section">
-        <div className="users-table-wrapper">
+      <div className="mb-8">
+        <div className="w-full overflow-x-auto">
           {userWiseTableContent}
         </div>
       </div>

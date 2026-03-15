@@ -158,7 +158,7 @@
 }
 
 /* Loading Spinner */
-.loading-spinner {
+.events-loading-spinner {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -167,17 +167,17 @@
   text-align: center;
 }
 
-.spinner {
+.events-spinner {
   width: 48px;
   height: 48px;
   border: 4px solid #e2e8f0;
   border-top-color: #16233a;
   border-radius: 50%;
-  animation: spin 1s linear infinite;
+  animation: events-spin 1s linear infinite;
   margin-bottom: 20px;
 }
 
-@keyframes spin {
+@keyframes events-spin {
   to { transform: rotate(360deg); }
 }
 

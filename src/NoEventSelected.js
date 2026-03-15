@@ -1,15 +1,16 @@
 import React from 'react';
 import Box from '@mui/material/Box';
-import './NoEventSelected.css';
+import Typography from '@mui/material/Typography';
 
-// Simple placeholder shown when no event is selected.
 export default function NoEventSelected() {
   return (
-    <Box className="no-event-root" display="flex" alignItems="center" justifyContent="center" height="100%">
-      <div className="no-event-card">
-        <h2>No event selected</h2>
-        <p>Please choose an event from the left to get started.</p>
-      </div>
+    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', py: 6, px: 2, bgcolor: 'grey.50', borderRadius: 2, my: 2, border: '2px dashed', borderColor: 'grey.300' }}>
+        <Typography variant="h6" sx={{ color: 'text.secondary', mb: 1 }}>No event selected</Typography>
+        <Typography color="text.secondary" sx={{ maxWidth: 400 }}>
+          Please choose an event from the left to get started.
+        </Typography>
+      </Box>
     </Box>
   );
 }

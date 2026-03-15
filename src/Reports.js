@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { getDatabase, ref, get } from 'firebase/database';
-import './Reports.css';
 
 // Helper to convert pivot data to CSV
 function pivotDataToCSV(pivotData) {
@@ -177,16 +176,16 @@ function Reports() {
               Export as CSV
             </button>
           </h2>
-          <div className="users-table-wrapper">
+          <div className="w-full overflow-x-auto">
             {pivotTableContent}
           </div>
         </div>
 
         {/* User Wise Optted Data Table */}
-        <div className="grouped-table-section">
+        <div className="mb-8">
           <h2 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span>User Wise Optted Data</span>
             <button
-              className="export-csv-btn"
+              className="bg-blue-600 text-white border-none rounded py-2 px-4 font-medium cursor-pointer text-sm hover:bg-blue-800 disabled:bg-gray-300 disabled:cursor-not-allowed"
               style={{ marginLeft: 16, padding: '4px 12px', fontSize: 14 }}
               disabled={loading || userWiseRows.length === 0}

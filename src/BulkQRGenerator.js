@@ -1,12 +1,16 @@
 import React, { useState } from 'react';
-import './BulkQRGenerator.css';
-import './NoEventSelected.css';
 import { useTenant } from './TenantContext';
 import { createTenantDataService } from './services/TenantDataService';
 import QRCode from 'qrcode';
 import logo from './assets/logo.jpeg';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
+import Box from '@mui/material/Box';
+import Paper from '@mui/material/Paper';
+import Typography from '@mui/material/Typography';
+import Button from '@mui/material/Button';
+import Alert from '@mui/material/Alert';
+import CircularProgress from '@mui/material/CircularProgress';
 
 const BulkQRGenerator = () => {
   const { tenantId, selectedEventId } = useTenant();
@@ -195,57 +199,41 @@ const BulkQRGenerator = () => {
 
   if (!selectedEventId) {
     return (
-      <div className="bulk-qr-generator-container">
-        <h2>Bulk QR Generator</h2>
-        <div className="no-event-selected">
-          <div className="no-event-icon">
-            <i className="fas fa-calendar-times"></i>
-          </div>
-          <div className="no-event-content">
-            <h3>No Event Selected</h3>
-            <p>Please select an event from the header dropdown to generate QR codes for users.</p>
-          </div>
-        </div>
-      </div>
+      <Paper sx={{ p: 4, maxWidth: 600, mx: 'auto', my: 4 }}>
+        <Typography variant="h6" sx={{ mb: 2, color: 'primary.main', fontWeight: 600 }}>Bulk QR Generator</Typography>
+        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', py: 6, px: 2, bgcolor: 'grey.50', borderRadius: 2, my: 2, border: '2px dashed', borderColor: 'grey.300' }}>
+          <Box sx={{ fontSize: 48, color: 'grey.400', mb: 2 }}><i className="fas fa-calendar-times"></i></Box>
+          <Typography variant="h6" sx={{ color: 'grey.600', mb: 1 }}>No Event Selected</Typography>
+          <Typography color="text.secondary" sx={{ maxWidth: 400 }}>Please select an event from the header dropdown to generate QR codes for users.</Typography>
+        </Box>
+      </Paper>
     );
   }
 
   return (
-    <div className="bulk-qr-generator-container">
-      <h2>Bulk QR Generator</h2>
-      
+    <Paper sx={{ p: 4, maxWidth: 600, mx: 'auto', my: 4 }}>
+      <Typography variant="h6" sx={{ mb: 2, color: 'primary.main', fontWeight: 600 }}>Bulk QR Generator</Typography>
+
       {migrationNeeded && (
-        <div className="migration-notice">
-          <div className="migration-icon">
-            <i className="fas fa-database"></i>
-          </div>
-          <div className="migration-content">
-            <h3>Data Migration Required</h3>
-            <p>Your existing users data needs to be migrated to generate QR codes. This is a one-time process.</p>
-            <button onClick={handleMigrateData} className="migrate-btn" disabled={loading}>
-              {loading ? (
-                <>
-                  <div className="spinner-small"></div>
-                  Migrating...
-                </>
-              ) : (
-                <>
-                  <i className="fas fa-arrow-right"></i>
-                  Migrate Data Now
-                </>
-              )}
-            </button>
-          </div>
-        </div>
+        <Paper sx={{ p: 3, mb: 4, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', bgcolor: '#fff8f0', border: '1px solid', borderColor: 'warning.light' }}>
+          <Box sx={{ fontSize: 32, color: 'warning.main' }}><i className="fas fa-database"></i></Box>
+          <Box sx={{ flex: 1, minWidth: 200 }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'warning.dark', mb: 1 }}>Data Migration Required</Typography>
+            <Typography sx={{ color: 'warning.dark', mb: 2 }}>Your existing users data needs to be migrated to generate QR codes. This is a one-time process.</Typography>
+            <Button variant="contained" color="warning" onClick={handleMigrateData} disabled={loading} startIcon={loading ? <CircularProgress size={16} color="inherit" /> : null}>
+              {loading ? 'Migrating...' : 'Migrate Data Now'}
+            </Button>
+          </Box>
+        </Paper>
       )}
-      
-      <p>Click the button below to generate QR codes for all users and download as a zip file.</p>
-      <button onClick={handleGenerateAndDownload} disabled={loading} style={{ padding: '12px 28px', fontSize: 18, borderRadius: 8, background: '#1976d2', color: '#fff', border: 'none', cursor: 'pointer', marginTop: 16 }}>
+
+      <Typography sx={{ mb: 2 }}>Click the button below to generate QR codes for all users and download as a zip file.</Typography>
+      <Button variant="contained" size="large" onClick={handleGenerateAndDownload} disabled={loading} sx={{ mt: 2 }}>
         {loading ? 'Generating...' : 'Generate & Download All QR Codes'}
-      </button>
-      {error && <div style={{ color: 'red', marginTop: 18 }}>{error}</div>}
-      {success && <div style={{ color: 'green', marginTop: 18 }}>{success}</div>}
-    </div>
+      </Button>
+      {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+      {success && <Alert severity="success" sx={{ mt: 2 }}>{success}</Alert>}
+    </Paper>
   );
 };
 
