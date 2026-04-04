@@ -1,20 +1,17 @@
-# CI: npm ci + build on PRs and pushes.
-# CD: Firebase Hosting — preview channels on PRs, production on https://yelshu.web.app (live) on main/master.
+# CI: npm ci + build on push to main/master.
+# CD: Firebase Hosting production only (https://yelshu.web.app) — no PR or feature-branch deploys.
 name: CI / Firebase Hosting
 on:
-  pull_request:
   push:
     branches:
       - main
       - master
 
 permissions:
-  checks: write
   contents: read
-  pull-requests: write
 
 concurrency:
-  group: firebase-hosting-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: firebase-hosting-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -34,18 +31,7 @@ jobs:
           REACT_APP_FIREBASE_APP_ID: ${{ secrets.REACT_APP_FIREBASE_APP_ID }}
         run: npm ci && npm run build
 
-      # Same Firebase project + site as firebase.json ("site": "yelshu"); temporary preview URL per PR.
-      - name: Deploy preview (PR)
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_YELSHU }}
-          projectId: yelshu
-
-      # Production: default Hosting site for project yelshu → https://yelshu.web.app
       - name: Deploy production (yelshu.web.app)
-        if: github.event_name == 'push'
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
