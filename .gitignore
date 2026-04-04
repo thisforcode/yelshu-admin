@@ -2,8 +2,6 @@ node_modules/
 build/
 .env
 .env.*
-# Public Firebase web SDK config (inlined at build). Keep secrets in .env / .env.local only.
-!.env.production
 coverage/
 *.log
 npm-debug.log*
