@@ -5,20 +5,6 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useTenant } from './TenantContext';
 import { createSuperAdminService } from './services/SuperAdminService';
-import Box from '@mui/material/Box';
-import Paper from '@mui/material/Paper';
-import Typography from '@mui/material/Typography';
-import Button from '@mui/material/Button';
-import TextField from '@mui/material/TextField';
-import Alert from '@mui/material/Alert';
-import CircularProgress from '@mui/material/CircularProgress';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
-import TablePagination from '@mui/material/TablePagination';
 
 const ROWS_PER_PAGE_OPTIONS = [5, 10, 25, 50];
 
@@ -27,291 +13,262 @@ const SuperAdminDashboard = ({ onLogout }) => {
   const [tenants, setTenants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [systemStats, setSystemStats] = useState({
-    totalTenants: 0,
-    totalEvents: 0,
-    totalUsers: 0,
-    activeTenants: 0
-  });
+  const [systemStats, setSystemStats] = useState({ totalTenants: 0, totalEvents: 0, totalUsers: 0, activeTenants: 0 });
   const [error, setError] = useState('');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
 
   useEffect(() => {
-    const loadData = async () => {
+    const load = async () => {
       try {
-        setLoading(true);
-        setError('');
-        const superAdminService = createSuperAdminService();
-        const [stats, tenantsData] = await Promise.all([
-          superAdminService.getSystemStats(),
-          superAdminService.getAllTenants()
-        ]);
-        setSystemStats(stats);
-        setTenants(tenantsData);
-      } catch (err) {
-        console.error('Error loading super admin data:', err);
-        setError('Failed to load system data. Please try again.');
-      } finally {
-        setLoading(false);
-      }
+        setLoading(true); setError('');
+        const svc = createSuperAdminService();
+        const [stats, data] = await Promise.all([svc.getSystemStats(), svc.getAllTenants()]);
+        setSystemStats(stats); setTenants(data);
+      } catch { setError('Failed to load system data. Please try again.'); }
+      finally { setLoading(false); }
     };
-    loadData();
+    load();
   }, []);
 
-  useEffect(() => {
-    setPage(0);
-  }, [tenants.length]);
+  useEffect(() => { setPage(0); }, [tenants.length]);
 
   const handleSearch = async () => {
-    const superAdminService = createSuperAdminService();
-    if (!searchTerm.trim()) {
-      try {
-        const tenantsData = await superAdminService.getAllTenants();
-        setTenants(tenantsData);
-      } catch (err) {
-        setError('Failed to load tenants data');
-      }
-      return;
-    }
+    const svc = createSuperAdminService();
     try {
-      const filteredTenants = await superAdminService.searchTenants(searchTerm);
-      setTenants(filteredTenants);
-    } catch (err) {
-      setError('Failed to search tenants');
-    }
+      if (!searchTerm.trim()) setTenants(await svc.getAllTenants());
+      else setTenants(await svc.searchTenants(searchTerm));
+    } catch { setError('Failed to search tenants'); }
   };
 
-  const formatDate = (dateString) => {
-    if (!dateString) return 'Never';
-    return new Date(dateString).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  const formatDate = (d) => !d ? 'Never' : new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  const relTime = (d) => {
+    if (!d) return 'Never';
+    const days = Math.floor((new Date() - new Date(d)) / 86400000);
+    if (days === 0) return 'Today';
+    if (days === 1) return '1 day ago';
+    if (days < 7) return `${days} days ago`;
+    if (days < 30) return `${Math.floor(days / 7)} weeks ago`;
+    if (days < 365) return `${Math.floor(days / 30)} months ago`;
+    return `${Math.floor(days / 365)} years ago`;
   };
 
-  const getRelativeTime = (dateString) => {
-    if (!dateString) return 'Never';
-    const now = new Date();
-    const date = new Date(dateString);
-    const diffDays = Math.floor((now - date) / (1000 * 60 * 60 * 24));
-    if (diffDays === 0) return 'Today';
-    if (diffDays === 1) return '1 day ago';
-    if (diffDays < 7) return `${diffDays} days ago`;
-    if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
-    if (diffDays < 365) return `${Math.floor(diffDays / 30)} months ago`;
-    return `${Math.floor(diffDays / 365)} years ago`;
-  };
-
-  const handleChangePage = (_, newPage) => setPage(newPage);
-  const handleChangeRowsPerPage = (e) => {
-    setRowsPerPage(parseInt(e.target.value, 10));
-    setPage(0);
-  };
-  const paginatedTenants = tenants.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
-
-  const exportFilenameDate = () => new Date().toISOString().slice(0, 10);
+  const paginatedTenants = tenants.slice(page * rowsPerPage, (page + 1) * rowsPerPage);
+  const totalPages = Math.ceil(tenants.length / rowsPerPage);
+  const dateStr = () => new Date().toISOString().slice(0, 10);
 
   const handleExportCsv = () => {
+    const esc = (v) => { const s = String(v ?? ''); return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s; };
     const headers = ['Name', 'Email', 'Status', 'Events', 'Users', 'Created', 'Last Activity'];
-    const escapeCsv = (v) => {
-      const s = String(v ?? '');
-      return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    const rows = tenants.map((t) => [
-      (t.name || t.email) ? (t.name || t.email) : 'Unnamed tenant',
-      t.email || '',
-      t.eventsCount > 0 ? 'Active' : 'Inactive',
-      t.eventsCount,
-      t.usersCount,
-      formatDate(t.createdAt),
-      getRelativeTime(t.lastActivity)
-    ]);
-    const csvContent = [headers.map(escapeCsv).join(','), ...rows.map((r) => r.map(escapeCsv).join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
-    saveAs(blob, `tenants-${exportFilenameDate()}.csv`);
+    const rows = tenants.map(t => [(t.name || t.email) || 'Unnamed', t.email || '', t.eventsCount > 0 ? 'Active' : 'Inactive', t.eventsCount, t.usersCount, formatDate(t.createdAt), relTime(t.lastActivity)]);
+    const csv = [headers.map(esc).join(','), ...rows.map(r => r.map(esc).join(','))].join('\n');
+    saveAs(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `tenants-${dateStr()}.csv`);
   };
 
   const handleExportPdf = () => {
     const doc = new jsPDF({ orientation: 'landscape' });
-    doc.setFontSize(14);
-    doc.text('Tenants Export', 14, 15);
-    doc.setFontSize(10);
-    doc.text(`Generated ${new Date().toLocaleString()}`, 14, 22);
-    const head = [['Name', 'Email', 'Status', 'Events', 'Users', 'Created', 'Last Activity']];
-    const body = tenants.map((t) => [
-      (t.name || t.email) ? (t.name || t.email) : 'Unnamed tenant',
-      t.email || '—',
-      t.eventsCount > 0 ? 'Active' : 'Inactive',
-      String(t.eventsCount),
-      String(t.usersCount),
-      formatDate(t.createdAt),
-      getRelativeTime(t.lastActivity)
-    ]);
+    doc.setFontSize(14); doc.text('Tenants Export', 14, 15);
+    doc.setFontSize(10); doc.text(`Generated ${new Date().toLocaleString()}`, 14, 22);
     autoTable(doc, {
       startY: 28,
-      head,
-      body,
-      theme: 'grid',
-      headStyles: { fillColor: [200, 200, 200] },
-      margin: { left: 14 }
+      head: [['Name', 'Email', 'Status', 'Events', 'Users', 'Created', 'Last Activity']],
+      body: tenants.map(t => [(t.name || t.email) || 'Unnamed', t.email || '—', t.eventsCount > 0 ? 'Active' : 'Inactive', String(t.eventsCount), String(t.usersCount), formatDate(t.createdAt), relTime(t.lastActivity)]),
+      theme: 'grid', headStyles: { fillColor: [79, 70, 229] }, margin: { left: 14 },
     });
-    doc.save(`tenants-${exportFilenameDate()}.pdf`);
+    doc.save(`tenants-${dateStr()}.pdf`);
   };
+
+  const STATS = [
+    { value: systemStats.totalTenants, label: 'Total Tenants', color: 'bg-primary-50 text-primary-600',
+      icon: <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg> },
+    { value: systemStats.activeTenants, label: 'Active Tenants', color: 'bg-emerald-50 text-emerald-600',
+      icon: <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg> },
+    { value: systemStats.totalEvents, label: 'Total Events', color: 'bg-blue-50 text-blue-600',
+      icon: <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg> },
+    { value: systemStats.totalUsers, label: 'Total Users', color: 'bg-violet-50 text-violet-600',
+      icon: <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg> },
+  ];
 
   if (loading) {
     return (
-      <Box sx={{ p: 3 }}>
-        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', py: 6 }}>
-          <CircularProgress sx={{ mb: 2 }} />
-          <Typography color="text.secondary">Loading super admin dashboard...</Typography>
-        </Box>
-      </Box>
+      <div className="flex items-center justify-center min-h-screen bg-slate-50">
+        <div className="text-center">
+          <div className="w-10 h-10 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-sm text-slate-500">Loading super admin dashboard…</p>
+        </div>
+      </div>
     );
   }
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Box sx={{ mb: 4, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0 }}>Super Admin Dashboard</Typography>
-          <Typography color="text.secondary">Welcome {currentUser?.email} - System Overview</Typography>
-        </Box>
-        {onLogout && (
-          <Button variant="outlined" onClick={onLogout} sx={{ borderColor: 'grey.400', color: 'grey.700' }}>
-            Logout
-          </Button>
+    <div className="min-h-screen bg-slate-50">
+      {/* Top bar */}
+      <header className="bg-white border-b border-slate-100 sticky top-0 z-10">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">Super Admin</h1>
+            <p className="text-xs text-slate-400 mt-0.5">{currentUser?.email}</p>
+          </div>
+          <button onClick={onLogout} className="btn-secondary btn-sm">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            </svg>
+            Sign out
+          </button>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-6 py-8 space-y-6">
+        {/* Error */}
+        {error && (
+          <div className="alert-error">
+            <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+              <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+            </svg>
+            <span>{error}</span>
+            <button onClick={() => setError('')} className="ml-auto">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         )}
-      </Box>
 
-      {error && (
-        <Alert severity="error" onClose={() => setError('')} sx={{ mb: 3 }}>
-          {error}
-        </Alert>
-      )}
+        {/* Stats grid */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {STATS.map((s) => (
+            <div key={s.label} className="stat-card">
+              <div className={`stat-icon ${s.color}`}>{s.icon}</div>
+              <div>
+                <p className="text-3xl font-bold text-slate-900">{s.value}</p>
+                <p className="text-sm text-slate-500">{s.label}</p>
+              </div>
+            </div>
+          ))}
+        </div>
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 2, mb: 4 }}>
-        {[
-          { value: systemStats.totalTenants, label: 'Total Tenants', icon: '🏢' },
-          { value: systemStats.activeTenants, label: 'Active Tenants', icon: '✅' },
-          { value: systemStats.totalEvents, label: 'Total Events', icon: '🎉' },
-          { value: systemStats.totalUsers, label: 'Total Users', icon: '👥' }
-        ].map((item) => (
-          <Paper key={item.label} sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2, border: '1px solid', borderColor: 'divider' }}>
-            <Box sx={{ fontSize: 32, width: 56, height: 56, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'grey.100', borderRadius: 2, border: '2px solid', borderColor: 'grey.200' }}>
-              {item.icon}
-            </Box>
-            <Box>
-              <Typography variant="h4" sx={{ fontWeight: 700 }}>{item.value}</Typography>
-              <Typography variant="body2" color="text.secondary">{item.label}</Typography>
-            </Box>
-          </Paper>
-        ))}
-      </Box>
+        {/* Search */}
+        <div className="card p-4">
+          <div className="flex gap-3 flex-wrap">
+            <div className="relative flex-1 min-w-[200px]">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+              </span>
+              <input
+                type="text"
+                placeholder="Search tenants by name or email…"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                className="input pl-9"
+              />
+            </div>
+            <button onClick={handleSearch} className="btn-primary">Search</button>
+            {searchTerm && (
+              <button onClick={() => { setSearchTerm(''); handleSearch(); }} className="btn-secondary">Clear</button>
+            )}
+          </div>
+        </div>
 
-      <Paper sx={{ p: 3, mb: 4 }}>
-        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-          <TextField
-            fullWidth
-            size="small"
-            placeholder="Search tenants by name, email, or recent events..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
-            sx={{ flex: 1, minWidth: 200 }}
-          />
-          <Button variant="contained" onClick={handleSearch}>Search</Button>
-          {searchTerm && (
-            <Button variant="outlined" onClick={() => { setSearchTerm(''); handleSearch(); }}>Clear</Button>
+        {/* Tenants table */}
+        <div className="card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-slate-100">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">All Tenants</h2>
+              <p className="text-xs text-slate-400 mt-0.5">{tenants.length} tenant{tenants.length !== 1 ? 's' : ''}</p>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={handleExportCsv} disabled={tenants.length === 0} className="btn-secondary btn-sm">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                CSV
+              </button>
+              <button onClick={handleExportPdf} disabled={tenants.length === 0} className="btn-secondary btn-sm">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+                PDF
+              </button>
+            </div>
+          </div>
+
+          {tenants.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <svg className="w-12 h-12 text-slate-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+              </svg>
+              <p className="text-sm text-slate-500">No tenants found {searchTerm ? 'matching your search' : 'in the system'}.</p>
+            </div>
+          ) : (
+            <>
+              <div className="table-wrap">
+                <table className="data-table data-table--wide">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Status</th>
+                      <th className="text-right">Events</th>
+                      <th className="text-right">Users</th>
+                      <th>Created</th>
+                      <th>Last Activity</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedTenants.map((tenant) => (
+                      <tr key={tenant.id}>
+                        <td>
+                          <Link
+                            to={`/super-admin/tenant/${tenant.id}`}
+                            className="font-semibold text-primary-600 hover:text-primary-800 hover:underline transition-colors"
+                          >
+                            {(tenant.name || tenant.email) || 'Unnamed tenant'}
+                          </Link>
+                        </td>
+                        <td className="text-slate-500">{tenant.email || '—'}</td>
+                        <td>
+                          <span className={tenant.eventsCount > 0 ? 'badge-green' : 'badge-gray'}>
+                            {tenant.eventsCount > 0 ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                        <td className="text-right font-mono text-slate-700">{tenant.eventsCount}</td>
+                        <td className="text-right font-mono text-slate-700">{tenant.usersCount}</td>
+                        <td className="text-slate-500">{formatDate(tenant.createdAt)}</td>
+                        <td className="text-slate-500">{relTime(tenant.lastActivity)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination */}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-slate-100 bg-slate-50/50">
+                <span className="text-sm text-slate-500">
+                  {page * rowsPerPage + 1}–{Math.min((page + 1) * rowsPerPage, tenants.length)} of {tenants.length}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button onClick={() => setPage(0)} disabled={page === 0} className="btn-secondary btn-sm">«</button>
+                  <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} className="btn-secondary btn-sm">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+                  </button>
+                  <span className="text-sm text-slate-700">Page {page + 1} of {totalPages}</span>
+                  <button onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1} className="btn-secondary btn-sm">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                  </button>
+                  <button onClick={() => setPage(totalPages - 1)} disabled={page >= totalPages - 1} className="btn-secondary btn-sm">»</button>
+                  <select className="input w-auto text-sm py-1.5" value={rowsPerPage} onChange={e => { setRowsPerPage(Number(e.target.value)); setPage(0); }}>
+                    {ROWS_PER_PAGE_OPTIONS.map(n => <option key={n} value={n}>{n} / page</option>)}
+                  </select>
+                </div>
+              </div>
+            </>
           )}
-        </Box>
-      </Paper>
-
-      <Paper sx={{ p: 3 }}>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 2 }}>
-          <Typography variant="h6" sx={{ fontWeight: 700 }}>All Tenants ({tenants.length})</Typography>
-          <Box sx={{ display: 'flex', gap: 1 }}>
-            <Button variant="outlined" size="small" onClick={handleExportCsv} disabled={tenants.length === 0}>
-              Export CSV
-            </Button>
-            <Button variant="outlined" size="small" onClick={handleExportPdf} disabled={tenants.length === 0}>
-              Export PDF
-            </Button>
-          </Box>
-        </Box>
-        {tenants.length === 0 ? (
-          <Box sx={{ textAlign: 'center', py: 6 }}>
-            <Typography color="text.secondary">No tenants found {searchTerm ? 'matching your search' : 'in the system'}.</Typography>
-          </Box>
-        ) : (
-          <TableContainer>
-            <Table size="small">
-              <TableHead>
-                <TableRow sx={{ bgcolor: 'grey.100' }}>
-                  <TableCell sx={{ fontWeight: 700 }}>Name</TableCell>
-                  <TableCell sx={{ fontWeight: 700 }}>Email</TableCell>
-                  <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
-                  <TableCell sx={{ fontWeight: 700 }} align="right">Events</TableCell>
-                  <TableCell sx={{ fontWeight: 700 }} align="right">Users</TableCell>
-                  <TableCell sx={{ fontWeight: 700 }}>Created</TableCell>
-                  <TableCell sx={{ fontWeight: 700 }}>Last Activity</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {paginatedTenants.map((tenant) => (
-                  <TableRow key={tenant.id} hover sx={{ '&:hover': { bgcolor: 'action.hover' } }}>
-                    <TableCell>
-                      <Box
-                        component={Link}
-                        to={`/super-admin/tenant/${tenant.id}`}
-                        sx={{
-                          color: 'primary.main',
-                          textDecoration: 'none',
-                          fontWeight: 600,
-                          '&:hover': { textDecoration: 'underline', color: 'primary.dark' }
-                        }}
-                      >
-                        {(tenant.name || tenant.email) ? (tenant.name || tenant.email) : 'Unnamed tenant'}
-                      </Box>
-                    </TableCell>
-                    <TableCell>{tenant.email || '—'}</TableCell>
-                    <TableCell>
-                      <Typography
-                        component="span"
-                        variant="caption"
-                        sx={{
-                          py: 0.5,
-                          px: 1.5,
-                          borderRadius: '999px',
-                          fontWeight: 600,
-                          textTransform: 'uppercase',
-                          bgcolor: tenant.eventsCount > 0 ? 'success.light' : 'error.light',
-                          color: tenant.eventsCount > 0 ? 'success.dark' : 'error.dark'
-                        }}
-                      >
-                        {tenant.eventsCount > 0 ? 'Active' : 'Inactive'}
-                      </Typography>
-                    </TableCell>
-                    <TableCell align="right">{tenant.eventsCount}</TableCell>
-                    <TableCell align="right">{tenant.usersCount}</TableCell>
-                    <TableCell>{formatDate(tenant.createdAt)}</TableCell>
-                    <TableCell>{getRelativeTime(tenant.lastActivity)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <TablePagination
-              component="div"
-              count={tenants.length}
-              page={page}
-              onPageChange={handleChangePage}
-              rowsPerPage={rowsPerPage}
-              onRowsPerPageChange={handleChangeRowsPerPage}
-              rowsPerPageOptions={ROWS_PER_PAGE_OPTIONS}
-              showFirstButton
-              showLastButton
-            />
-          </TableContainer>
-        )}
-      </Paper>
-    </Box>
+        </div>
+      </main>
+    </div>
   );
 };
 
