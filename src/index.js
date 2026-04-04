@@ -1,30 +1,21 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
-import { ThemeProvider } from '@mui/material/styles';
-import CssBaseline from '@mui/material/CssBaseline';
-import theme from './theme';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
 
 // Import super admin utilities for console debugging (development only)
 if (process.env.NODE_ENV === 'development') {
   import('./superAdminConsoleUtils.js').then(() => {
-    console.log('🔧 Super Admin console utilities loaded. Check window.superAdminUtils');
+    console.log('Super Admin console utilities loaded. Check window.superAdminUtils');
   });
 }
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      <App />
-    </ThemeProvider>
+    <App />
   </React.StrictMode>
 );
 
-// If you want to start measuring performance in your app, pass a function
-// to log results (for example: reportWebVitals(console.log))
-// or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
 reportWebVitals();

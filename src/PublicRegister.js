@@ -3,9 +3,23 @@ import { useParams, Link } from 'react-router-dom';
 import { getDoc, doc } from 'firebase/firestore';
 import { db } from './firebase';
 import { createTenantDataService } from './services/TenantDataService';
-// emailService no longer needed for simple registration
-import './CreateEvent.css'; // reuse some form styles
+import DynamicEventForm from './components/DynamicEventForm';
+import { validateFormByDefinition } from './utils/formDefinitionValidation';
+import { getInitialValuesFromTemplate } from './utils/eventFormMapping';
 import logoImg from './assets/logo.jpeg';
+
+function CountdownBox({ value, label }) {
+  return (
+    <div className="flex flex-col items-center">
+      <span className="text-3xl font-bold text-white tabular-nums">{String(value).padStart(2, '0')}</span>
+      <span className="text-xs text-white/60 uppercase tracking-wider mt-1">{label}</span>
+    </div>
+  );
+}
+
+function CountdownSep() {
+  return <span className="text-2xl font-bold text-white/40 pb-4">:</span>;
+}
 
 export default function PublicRegister() {
   const { tenantId, eventId, token } = useParams();
@@ -21,16 +35,9 @@ export default function PublicRegister() {
   const [regEndAt, setRegEndAt] = useState(null);
   const [countdown, setCountdown] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
   const [closeCountdown, setCloseCountdown] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
-  
-  // Form state
-  const [form, setForm] = useState({ 
-    name: '', 
-    email: '', 
-    mobile: '',
-    verificationCode: ''
-  });
-  
-  // Verification state
+
+  const [form, setForm] = useState({ name: '', email: '', mobile: '', verificationCode: '' });
+  const [customFieldErrors, setCustomFieldErrors] = useState({});
   const [registering, setRegistering] = useState(false);
 
   useEffect(() => {
@@ -39,101 +46,67 @@ export default function PublicRegister() {
         setLoading(true);
         const eventRef = doc(db, `tenants/${tenantId}/events`, eventId);
         const snap = await getDoc(eventRef);
-        if (!snap.exists()) {
-          setError('Event not found');
-          setLoading(false);
-          return;
-        }
+        if (!snap.exists()) { setError('Event not found'); setLoading(false); return; }
         const data = { id: snap.id, ...snap.data() };
         if (!data.publicRegistrationId || data.publicRegistrationId !== token) {
-          setError('Invalid or expired registration link');
-          setLoading(false);
-          return;
+          setError('Invalid or expired registration link'); setLoading(false); return;
         }
         setEvent(data);
-
-        // Compute registration window state
+        if (data.registrationFormFields?.length) {
+          setForm(prev => ({ ...prev, ...getInitialValuesFromTemplate(data.registrationFormFields) }));
+        }
         const now = new Date();
         const regStart = data.registrationStart ? new Date(data.registrationStart.seconds ? data.registrationStart.seconds * 1000 : data.registrationStart) : null;
         const regEnd = data.registrationEnd ? new Date(data.registrationEnd.seconds ? data.registrationEnd.seconds * 1000 : data.registrationEnd) : null;
         setRegEndAt(regEnd);
-        // Store start also for inline display when open
         setRegStartAt(regStart);
-
         if (regStart && now < regStart) {
-          setRegistrationOpen(false);
-          setRegBeforeStart(true);
-          setRegAfterEnd(false);
-          setRegStartAt(regStart);
+          setRegistrationOpen(false); setRegBeforeStart(true); setRegAfterEnd(false);
           setRegistrationMessage(`Registration opens on ${regStart.toLocaleString()}`);
         } else if (regEnd && now > regEnd) {
-          setRegistrationOpen(false);
-          setRegBeforeStart(false);
-          setRegAfterEnd(true);
-          setRegStartAt(null);
+          setRegistrationOpen(false); setRegBeforeStart(false); setRegAfterEnd(true); setRegStartAt(null);
           setRegistrationMessage('Registration has ended. Sorry, you can no longer register for this event.');
         } else {
-          setRegistrationOpen(true);
-          setRegBeforeStart(false);
-          setRegAfterEnd(false);
-          setRegStartAt(null);
-          setRegistrationMessage('');
+          setRegistrationOpen(true); setRegBeforeStart(false); setRegAfterEnd(false); setRegStartAt(null); setRegistrationMessage('');
         }
       } catch (err) {
-        console.error(err);
-        setError('Failed to load event');
+        console.error(err); setError('Failed to load event');
       } finally {
         setLoading(false);
       }
     };
-
     if (tenantId && eventId && token) fetchEvent();
   }, [tenantId, eventId, token]);
 
-  // Live countdown for registration start
   useEffect(() => {
     if (!regBeforeStart || !regStartAt) return;
     const tick = () => {
       const now = new Date();
       let diff = Math.max(0, regStartAt.getTime() - now.getTime());
-      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-      diff -= days * 24 * 60 * 60 * 1000;
-      const hours = Math.floor(diff / (1000 * 60 * 60));
-      diff -= hours * 60 * 60 * 1000;
-      const minutes = Math.floor(diff / (1000 * 60));
-      diff -= minutes * 60 * 1000;
+      const days = Math.floor(diff / 86400000); diff -= days * 86400000;
+      const hours = Math.floor(diff / 3600000); diff -= hours * 3600000;
+      const minutes = Math.floor(diff / 60000); diff -= minutes * 60000;
       const seconds = Math.floor(diff / 1000);
       setCountdown({ days, hours, minutes, seconds });
-      if (regStartAt.getTime() <= now.getTime()) {
-        // Auto-open when countdown finishes
-        setRegistrationOpen(true);
-        setRegBeforeStart(false);
-        setRegistrationMessage('');
-      }
+      if (regStartAt.getTime() <= now.getTime()) { setRegistrationOpen(true); setRegBeforeStart(false); setRegistrationMessage(''); }
     };
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, [regBeforeStart, regStartAt]);
 
-  // Live countdown for registration close when open
   useEffect(() => {
     if (!registrationOpen || !regEndAt) return;
     const tick = () => {
       const now = new Date();
       let diff = Math.max(0, regEndAt.getTime() - now.getTime());
-      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-      diff -= days * 24 * 60 * 60 * 1000;
-      const hours = Math.floor(diff / (1000 * 60 * 60));
-      diff -= hours * 60 * 60 * 1000;
-      const minutes = Math.floor(diff / (1000 * 60));
-      diff -= minutes * 60 * 1000;
+      const days = Math.floor(diff / 86400000); diff -= days * 86400000;
+      const hours = Math.floor(diff / 3600000); diff -= hours * 3600000;
+      const minutes = Math.floor(diff / 60000); diff -= minutes * 60000;
       const seconds = Math.floor(diff / 1000);
       setCloseCountdown({ days, hours, minutes, seconds });
       if (regEndAt.getTime() <= now.getTime()) {
-        setRegistrationOpen(false);
-        setRegAfterEnd(true);
-        setRegBeforeStart(false);
+        setRegistrationOpen(false); setRegAfterEnd(true); setRegBeforeStart(false);
         setRegistrationMessage('Registration has ended. Sorry, you can no longer register for this event.');
       }
     };
@@ -145,69 +118,50 @@ export default function PublicRegister() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm(prev => ({ ...prev, [name]: value }));
-    setError(''); // Clear error when user types
+    setError('');
   };
 
   const validateForm = () => {
     if (!form.name.trim()) return 'Name is required';
     if (!form.email.trim()) return 'Email is required';
     if (!form.mobile.trim()) return 'Mobile number is required';
-    
-    // Email validation
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
-      return 'Enter a valid email address';
-    }
-    
-    // Mobile validation - allow various formats but ensure it has digits
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) return 'Enter a valid email address';
     const mobileDigits = form.mobile.replace(/[^0-9]/g, '');
-    if (mobileDigits.length < 7 || mobileDigits.length > 15) {
-      return 'Enter a valid mobile number (7-15 digits)';
+    if (mobileDigits.length < 7 || mobileDigits.length > 15) return 'Enter a valid mobile number (7-15 digits)';
+    if (event?.registrationFormFields?.length) {
+      const { valid, errors: customErrors } = validateFormByDefinition(form, event.registrationFormFields);
+      setCustomFieldErrors(customErrors);
+      if (!valid) { const firstKey = Object.keys(customErrors)[0]; return customErrors[firstKey] || 'Please complete all required fields.'; }
+    } else {
+      setCustomFieldErrors({});
     }
-    
     return '';
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
     const validationError = validateForm();
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
+    if (validationError) { setError(validationError); return; }
     setError('');
     setRegistering(true);
-
     try {
       const tenantService = createTenantDataService(tenantId);
-      
-      // Duplicate checks
       const emailExists = await tenantService.checkEmailExists(form.email, eventId);
-      if (emailExists) {
-        setError('This email address has already been registered');
-        setRegistering(false);
-        return;
-      }
-
+      if (emailExists) { setError('This email address has already been registered'); setRegistering(false); return; }
       const phoneExists = await tenantService.checkPhoneExists(form.mobile, eventId);
-      if (phoneExists) {
-        setError('This mobile number has already been registered');
-        setRegistering(false);
-        return;
-      }
-
-      // Create user
+      if (phoneExists) { setError('This mobile number has already been registered'); setRegistering(false); return; }
       const userData = {
-        name: form.name.trim(),
-        email: form.email.trim(),
-        mobile: form.mobile.trim(),
-        status: 1,
-        eventId: eventId,
-        'event-id': eventId,
-        createdFromPublicLink: true,
-        registrationDate: new Date().toISOString()
+        name: form.name.trim(), email: form.email.trim(), mobile: form.mobile.trim(),
+        status: 1, eventId, 'event-id': eventId,
+        createdFromPublicLink: true, registrationDate: new Date().toISOString()
       };
-      
+      if (event?.registrationFormFields?.length) {
+        userData.customFields = {};
+        for (const f of event.registrationFormFields) {
+          const v = form[f.id];
+          if (v !== undefined && v !== null) userData.customFields[f.id] = v;
+        }
+      }
       await tenantService.createUser(userData);
       setSuccess(true);
     } catch (err) {
@@ -218,251 +172,223 @@ export default function PublicRegister() {
     }
   };
 
-  // No resend code function needed in simple registration
+  // ── Wrappers ──
+  const PageShell = ({ children }) => (
+    <div className="min-h-screen bg-gradient-to-br from-indigo-950 via-indigo-900 to-slate-900 flex flex-col items-center justify-center px-4 py-12">
+      <div className="w-full max-w-md">{children}</div>
+    </div>
+  );
+
+  const Card = ({ children, className = '' }) => (
+    <div className={`bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl shadow-2xl overflow-hidden ${className}`}>
+      {children}
+    </div>
+  );
 
   if (loading) {
     return (
-      <div style={{ padding: 40, textAlign: 'center' }}>
-        <div style={{ fontSize: 16 }}>Loading event details...</div>
-      </div>
+      <PageShell>
+        <div className="text-center py-12">
+          <div className="w-10 h-10 border-4 border-white/20 border-t-white rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-white/60 text-sm">Loading event details…</p>
+        </div>
+      </PageShell>
     );
   }
 
   if (error && !event) {
     return (
-      <div className="public-hero">
-        <div className="animated-bg">
-          <div className="orb o1"></div>
-          <div className="orb o2"></div>
-          <div className="orb o3"></div>
-          <div className="glow g1"></div>
-          <div className="glow g2"></div>
-        </div>
-        <div className="hero-content">
-            <div className="material-card">
-            <div className="material-card-header">
-              <img src={logoImg} alt="Logo" className="material-logo" />
-              <div className="material-chip warning"><i className="fas fa-link-slash"></i> Invalid Link</div>
-              <h1 className="material-title">Event Not Found</h1>
-              <p className="material-subtitle">{error}</p>
+      <PageShell>
+        <Card>
+          <div className="p-8 text-center">
+            <img src={logoImg} alt="Logo" className="w-12 h-12 rounded-xl object-cover mx-auto mb-4 border-2 border-white/20" />
+            <div className="w-12 h-12 rounded-full bg-red-500/20 flex items-center justify-center mx-auto mb-4">
+              <svg className="w-6 h-6 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+              </svg>
             </div>
-            <div className="material-actions">
-              <Link to="/" className="material-btn primary">
-                <i className="fas fa-home"></i> Go Home
-              </Link>
-            </div>
+            <h2 className="text-xl font-bold text-white mb-2">Event Not Found</h2>
+            <p className="text-white/60 text-sm mb-6">{error}</p>
+            <Link to="/" className="inline-flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/20 text-white text-sm font-medium rounded-lg transition-colors">
+              Go Home
+            </Link>
           </div>
-        </div>
-      </div>
+        </Card>
+      </PageShell>
     );
   }
 
   if (success) {
     return (
-      <div className="create-event-container">
-        <div className="success-message">
-          <img src={logoImg} alt="Logo" className="material-logo" />
-          <div className="success-icon">
-            <i className="fas fa-check-circle"></i>
+      <PageShell>
+        <Card>
+          <div className="p-8 text-center">
+            <img src={logoImg} alt="Logo" className="w-12 h-12 rounded-xl object-cover mx-auto mb-6 border-2 border-white/20" />
+            <div className="w-16 h-16 rounded-full bg-emerald-500/20 flex items-center justify-center mx-auto mb-4">
+              <svg className="w-8 h-8 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+            </div>
+            <h2 className="text-2xl font-bold text-white mb-2">You're Registered!</h2>
+            <p className="text-white/70 text-sm">Thank you for registering for <strong className="text-white">{event?.name}</strong>.</p>
+            <p className="text-white/50 text-xs mt-2">Your registration is confirmed. See you at the event!</p>
           </div>
-          <h2>Registration Successful!</h2>
-          <p>Thank you for registering for <strong>{event?.name}</strong>.</p>
-          <p>Your registration is recorded. See you at the event!</p>
-          <div className="success-animation">
-            <div className="pulse-circle"></div>
-            <div className="pulse-circle delay-1"></div>
-            <div className="pulse-circle delay-2"></div>
-          </div>
-        </div>
-      </div>
+        </Card>
+      </PageShell>
     );
   }
 
-  // Fancy pre-registration UI when not yet started
   if (!registrationOpen && regBeforeStart) {
-    const pad = (n) => String(n).padStart(2, '0');
     return (
-      <div className="public-hero">
-        <div className="animated-bg">
-          <div className="orb o1"></div>
-          <div className="orb o2"></div>
-          <div className="orb o3"></div>
-          <div className="glow g1"></div>
-          <div className="glow g2"></div>
-        </div>
-        <div className="hero-content">
-            <div className="material-card">
-            <div className="material-card-header">
-              <img src={logoImg} alt="Logo" className="material-logo" />
-              <div className="material-chip info"><i className="fas fa-calendar-star"></i> {event?.name || 'Upcoming Event'}</div>
-              <h1 className="material-title">Registration Opens In</h1>
-              {(regStartAt || regEndAt) && (
-                <div className="material-inline-meta">
-                  {regStartAt && (<><i className="fas fa-play"></i><span>Start: {regStartAt.toLocaleString()}</span></>)}
-                  <span className="dot"></span>
-                  {regEndAt && (<><i className="fas fa-flag-checkered"></i><span>End: {regEndAt.toLocaleString()}</span></>)}
-                </div>
-              )}
+      <PageShell>
+        <Card>
+          <div className="p-8 text-center">
+            <img src={logoImg} alt="Logo" className="w-12 h-12 rounded-xl object-cover mx-auto mb-4 border-2 border-white/20" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-semibold mb-4">
+              {event?.name || 'Upcoming Event'}
+            </span>
+            <h2 className="text-2xl font-bold text-white mb-6">Registration Opens In</h2>
+            <div className="flex items-end justify-center gap-3 mb-6">
+              <CountdownBox value={countdown.days} label="Days" />
+              <CountdownSep />
+              <CountdownBox value={countdown.hours} label="Hours" />
+              <CountdownSep />
+              <CountdownBox value={countdown.minutes} label="Min" />
+              <CountdownSep />
+              <CountdownBox value={countdown.seconds} label="Sec" />
             </div>
-            <div className="material-timer">
-              <div className="material-timebox"><span className="num">{pad(countdown.days)}</span><span className="lbl">Days</span></div>
-              <div className="material-sep">:</div>
-              <div className="material-timebox"><span className="num">{pad(countdown.hours)}</span><span className="lbl">Hours</span></div>
-              <div className="material-sep">:</div>
-              <div className="material-timebox"><span className="num">{pad(countdown.minutes)}</span><span className="lbl">Minutes</span></div>
-              <div className="material-sep">:</div>
-              <div className="material-timebox"><span className="num">{pad(countdown.seconds)}</span><span className="lbl">Seconds</span></div>
-            </div>
+            {(regStartAt || regEndAt) && (
+              <div className="text-xs text-white/40 space-y-1">
+                {regStartAt && <p>Opens: {regStartAt.toLocaleString()}</p>}
+                {regEndAt && <p>Closes: {regEndAt.toLocaleString()}</p>}
+              </div>
+            )}
           </div>
-        </div>
-      </div>
+        </Card>
+      </PageShell>
     );
   }
 
-  // Nice end-of-registration UI
   if (!registrationOpen && regAfterEnd) {
     return (
-      <div className="public-hero">
-        <div className="animated-bg">
-          <div className="orb o1"></div>
-          <div className="orb o2"></div>
-          <div className="orb o3"></div>
-          <div className="glow g1"></div>
-          <div className="glow g2"></div>
-        </div>
-        <div className="hero-content">
-            <div className="material-card">
-            <div className="material-card-header">
-              <img src={logoImg} alt="Logo" className="material-logo" />
-              <div className="material-chip"><i className="fas fa-calendar-xmark"></i> {event?.name || 'Event'}</div>
-              <h1 className="material-title">Registration Closed</h1>
-              {(regStartAt || regEndAt) && (
-                <div className="material-inline-meta">
-                  {regStartAt && (<><i className="fas fa-play"></i><span>Start: {regStartAt.toLocaleString()}</span></>)}
-                  <span className="dot"></span>
-                  {regEndAt && (<><i className="fas fa-flag-checkered"></i><span>End: {regEndAt.toLocaleString()}</span></>)}
-                </div>
-              )}
-              <p className="material-subtitle" style={{ marginTop: 6 }}>{registrationMessage}</p>
+      <PageShell>
+        <Card>
+          <div className="p-8 text-center">
+            <img src={logoImg} alt="Logo" className="w-12 h-12 rounded-xl object-cover mx-auto mb-4 border-2 border-white/20" />
+            <div className="w-12 h-12 rounded-full bg-slate-500/20 flex items-center justify-center mx-auto mb-4">
+              <svg className="w-6 h-6 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
             </div>
+            <h2 className="text-2xl font-bold text-white mb-2">Registration Closed</h2>
+            <p className="text-white/60 text-sm">{registrationMessage}</p>
+            {(regStartAt || regEndAt) && (
+              <div className="text-xs text-white/30 mt-4 space-y-1">
+                {regStartAt && <p>Started: {regStartAt.toLocaleString()}</p>}
+                {regEndAt && <p>Ended: {regEndAt.toLocaleString()}</p>}
+              </div>
+            )}
           </div>
-        </div>
-      </div>
+        </Card>
+      </PageShell>
     );
   }
 
   return (
-    <div className="public-hero">
-      <div className="animated-bg">
-        <div className="orb o1"></div>
-        <div className="orb o2"></div>
-        <div className="orb o3"></div>
-        <div className="glow g1"></div>
-        <div className="glow g2"></div>
-        <div className="particles">
-          <span></span><span></span><span></span><span></span><span></span>
-          <span></span><span></span><span></span><span></span><span></span>
-        </div>
-      </div>
-      <div className="hero-content">
-        <div className="material-card">
-          <div className="material-card-header">
-            <img src={logoImg} alt="Logo" className="material-logo" />
-            <div className="material-chip"><i className="fas fa-calendar-plus"></i> {event?.name || 'Event Registration'}</div>
-            <h1 className="material-title">Register for {event?.name}</h1>
-            {(regStartAt || regEndAt) && (
-              <div className="material-inline-meta">
-                {regStartAt && (<><i className="fas fa-play"></i><span>Start: {regStartAt.toLocaleString()}</span></>)}
-                <span className="dot"></span>
-                {regEndAt && (<><i className="fas fa-flag-checkered"></i><span>End: {regEndAt.toLocaleString()}</span></>)}
+    <PageShell>
+      <Card>
+        {/* Header */}
+        <div className="px-8 pt-8 pb-6 border-b border-white/10 text-center">
+          <img src={logoImg} alt="Logo" className="w-12 h-12 rounded-xl object-cover mx-auto mb-4 border-2 border-white/20" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-semibold mb-3">
+            {event?.name || 'Event Registration'}
+          </span>
+          <h1 className="text-xl font-bold text-white mb-1">Register for {event?.name}</h1>
+          <p className="text-white/50 text-sm">{registrationMessage || 'Fill in your details to register.'}</p>
+          {(regStartAt || regEndAt) && (
+            <div className="flex items-center justify-center gap-4 mt-3 text-xs text-white/40">
+              {regStartAt && <span>Opens: {regStartAt.toLocaleString()}</span>}
+              {regEndAt && <span>Closes: {regEndAt.toLocaleString()}</span>}
+            </div>
+          )}
+          {regEndAt && registrationOpen && (
+            <div className="mt-4">
+              <p className="text-xs text-white/50 mb-2">Registration closes in</p>
+              <div className="flex items-end justify-center gap-2">
+                <CountdownBox value={closeCountdown.days} label="Days" />
+                <CountdownSep />
+                <CountdownBox value={closeCountdown.hours} label="Hours" />
+                <CountdownSep />
+                <CountdownBox value={closeCountdown.minutes} label="Min" />
+                <CountdownSep />
+                <CountdownBox value={closeCountdown.seconds} label="Sec" />
               </div>
-            )}
-            <p className="material-subtitle" style={{ marginTop: 6 }}>{registrationMessage || 'Fill in your details to register for this event.'}</p>
-            {regEndAt && registrationOpen && (
-              <>
-                <p className="material-subtitle" style={{ marginTop: 8, marginBottom: 0, color: '#0f172a', fontWeight: 600 }}>Registration closes in</p>
-                {(() => {
-                  const pad = (n) => String(n).padStart(2, '0');
-                  return (
-                    <div className="material-timer" style={{ paddingTop: 14 }}>
-                      <div className="material-timebox"><span className="num">{pad(closeCountdown.days)}</span><span className="lbl">Days</span></div>
-                      <div className="material-sep">:</div>
-                      <div className="material-timebox"><span className="num">{pad(closeCountdown.hours)}</span><span className="lbl">Hours</span></div>
-                      <div className="material-sep">:</div>
-                      <div className="material-timebox"><span className="num">{pad(closeCountdown.minutes)}</span><span className="lbl">Minutes</span></div>
-                      <div className="material-sep">:</div>
-                      <div className="material-timebox"><span className="num">{pad(closeCountdown.seconds)}</span><span className="lbl">Seconds</span></div>
-                    </div>
-                  );
-                })()}
-              </>
-            )}
+            </div>
+          )}
+        </div>
+
+        {/* Form */}
+        <form onSubmit={handleSubmit} className="px-8 py-6 space-y-4">
+          <div className="flex flex-col gap-1">
+            <label className="text-sm font-medium text-white/80">Full Name <span className="text-red-400">*</span></label>
+            <input name="name" value={form.name} onChange={handleChange} placeholder="Enter your full name"
+              disabled={registering || !registrationOpen}
+              className="w-full px-3 py-2 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent disabled:opacity-50" />
           </div>
 
-          <form onSubmit={handleSubmit} className="material-form">
-            <div className="form-group">
-              <label className="form-label">Full Name <span className="required">*</span></label>
-              <input
-                name="name"
-                value={form.name}
-                onChange={handleChange}
-                className="form-input"
-                placeholder="Enter your full name"
-                disabled={registering || !registrationOpen}
+          <div className="flex flex-col gap-1">
+            <label className="text-sm font-medium text-white/80">Email Address <span className="text-red-400">*</span></label>
+            <input type="email" name="email" value={form.email} onChange={handleChange} placeholder="Enter your email address"
+              disabled={registering || !registrationOpen}
+              className="w-full px-3 py-2 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent disabled:opacity-50" />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-sm font-medium text-white/80">Mobile Number <span className="text-red-400">*</span></label>
+            <input type="tel" name="mobile" value={form.mobile} onChange={handleChange} placeholder="Enter your mobile number"
+              disabled={registering || !registrationOpen}
+              className="w-full px-3 py-2 text-sm bg-white/10 border border-white/20 rounded-lg text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent disabled:opacity-50" />
+          </div>
+
+          {event?.registrationFormFields?.length > 0 && (
+            <div className="pt-4 border-t border-white/10">
+              <p className="text-sm font-semibold text-white/70 mb-3">Additional Details</p>
+              <DynamicEventForm
+                formDefinition={event.registrationFormFields}
+                values={form}
+                onChange={(id, value) => { setForm(prev => ({ ...prev, [id]: value })); if (customFieldErrors[id]) setCustomFieldErrors(prev => ({ ...prev, [id]: '' })); }}
+                errors={customFieldErrors}
               />
             </div>
+          )}
 
-            <div className="form-group">
-              <label className="form-label">Email Address <span className="required">*</span></label>
-              <input
-                type="email"
-                name="email"
-                value={form.email}
-                onChange={handleChange}
-                className="form-input"
-                placeholder="Enter your email address"
-                disabled={registering || !registrationOpen}
-              />
+          {error && (
+            <div className="flex items-start gap-2 bg-red-500/20 border border-red-400/30 rounded-xl px-4 py-3 text-sm text-red-300">
+              <svg className="w-4 h-4 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              {error}
             </div>
+          )}
 
-            <div className="form-group">
-              <label className="form-label">Mobile Number <span className="required">*</span></label>
-              <input
-                type="tel"
-                name="mobile"
-                value={form.mobile}
-                onChange={handleChange}
-                className="form-input"
-                placeholder="Enter your mobile number"
-                disabled={registering || !registrationOpen}
-              />
-            </div>
-
-            {error && (
-              <div className="error-message" style={{ marginBottom: 16 }}>
-                <i className="fas fa-exclamation-triangle"></i>
-                {error}
-              </div>
+          <button type="submit" disabled={registering || !registrationOpen}
+            className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl transition-colors mt-2">
+            {registering ? (
+              <>
+                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                Registering…
+              </>
+            ) : (
+              <>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                </svg>
+                {registrationOpen ? 'Register Now' : 'Registration Closed'}
+              </>
             )}
-
-            <div className="material-actions">
-              <button type="submit" className="material-btn primary" disabled={registering || !registrationOpen}>
-                {registering ? (
-                  <>
-                    <div className="loading-spinner-small"></div>
-                    Registering...
-                  </>
-                ) : (
-                  <>
-                    <i className="fas fa-user-check"></i>
-                    {registrationOpen ? 'Register' : 'Registration Closed'}
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
+          </button>
+        </form>
+      </Card>
+    </PageShell>
   );
 }

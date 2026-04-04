@@ -1,8 +1,28 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTenant } from './TenantContext';
 import { createEventService } from './services/EventService';
-import './CreateEventForm.css';
+import { createEventFormTemplateService } from './services/EventFormTemplateService';
+import DynamicEventForm from './components/DynamicEventForm';
+import { validateFormByDefinition } from './utils/formDefinitionValidation';
+import { eventToFormValues, formValuesToEventPayload } from './utils/eventFormMapping';
+
+const SectionTitle = ({ children }) => (
+  <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-4">{children}</h3>
+);
+
+const Field = ({ label, required, error, hint, children }) => (
+  <div className="flex flex-col gap-1">
+    {label && (
+      <label className="label">
+        {label}{required && <span className="text-red-500 ml-0.5">*</span>}
+      </label>
+    )}
+    {children}
+    {hint && <p className="text-xs text-slate-400">{hint}</p>}
+    {error && <p className="text-xs text-red-500 flex items-center gap-1"><span>⚠</span>{error}</p>}
+  </div>
+);
 
 const EditEvent = () => {
   const navigate = useNavigate();
@@ -13,6 +33,7 @@ const EditEvent = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [formTemplate, setFormTemplate] = useState(null);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -46,32 +67,55 @@ const EditEvent = () => {
     { value: 'other', label: 'Other' }
   ];
 
+  const toLocalInput = useCallback((date) => {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }, []);
+
+  const legacyEventToFormData = useCallback((evt) => ({
+    name: evt.name || '',
+    description: evt.description || '',
+    startDate: evt.startDate ? (evt.startDate.toDate ? toLocalInput(evt.startDate.toDate()) : toLocalInput(new Date(evt.startDate))) : '',
+    endDate: evt.endDate ? (evt.endDate.toDate ? toLocalInput(evt.endDate.toDate()) : toLocalInput(new Date(evt.endDate))) : '',
+    registrationStart: evt.registrationStart ? (evt.registrationStart.toDate ? toLocalInput(evt.registrationStart.toDate()) : toLocalInput(new Date(evt.registrationStart))) : '',
+    registrationEnd: evt.registrationEnd ? (evt.registrationEnd.toDate ? toLocalInput(evt.registrationEnd.toDate()) : toLocalInput(new Date(evt.registrationEnd))) : '',
+    location: evt.location || '',
+    status: evt.status || 'active',
+    maxAttendees: evt.maxAttendees ?? '',
+    registrationRequired: !!evt.registrationRequired,
+    contactEmail: evt.contactEmail || '',
+    contactPhone: evt.contactPhone || '',
+    eventType: evt.eventType || 'conference',
+    tags: Array.isArray(evt.tags) ? evt.tags.join(', ') : (evt.tags || '')
+  }), [toLocalInput]);
+
   useEffect(() => {
     const loadEvent = async () => {
       try {
         const service = createEventService(tenantId);
         const evt = await service.getEvent(eventId);
-        setFormData({
-          name: evt.name || '',
-          description: evt.description || '',
-          startDate: evt.startDate ? (evt.startDate.toDate ? toLocalInput(evt.startDate.toDate()) : toLocalInput(new Date(evt.startDate))) : '',
-          endDate: evt.endDate ? (evt.endDate.toDate ? toLocalInput(evt.endDate.toDate()) : toLocalInput(new Date(evt.endDate))) : '',
-          registrationStart: evt.registrationStart ? (evt.registrationStart.toDate ? toLocalInput(evt.registrationStart.toDate()) : toLocalInput(new Date(evt.registrationStart))) : '',
-          registrationEnd: evt.registrationEnd ? (evt.registrationEnd.toDate ? toLocalInput(evt.registrationEnd.toDate()) : toLocalInput(new Date(evt.registrationEnd))) : '',
-          location: evt.location || '',
-          status: evt.status || 'active',
-          maxAttendees: evt.maxAttendees ?? '',
-          registrationRequired: !!evt.registrationRequired,
-          contactEmail: evt.contactEmail || '',
-          contactPhone: evt.contactPhone || '',
-          eventType: evt.eventType || 'conference',
-          tags: Array.isArray(evt.tags) ? evt.tags.join(', ') : (evt.tags || '')
-        });
-        // Setup public link state
+        if (evt.formTemplateId && tenantId) {
+          try {
+            const templateSvc = createEventFormTemplateService(tenantId);
+            const template = await templateSvc.getTemplate(evt.formTemplateId);
+            if (template && template.fields?.length) {
+              setFormTemplate(template);
+              setFormData(eventToFormValues(evt, template.fields));
+            } else {
+              setFormTemplate(null);
+              setFormData(legacyEventToFormData(evt));
+            }
+          } catch (_) {
+            setFormTemplate(null);
+            setFormData(legacyEventToFormData(evt));
+          }
+        } else {
+          setFormTemplate(null);
+          setFormData(legacyEventToFormData(evt));
+        }
         if (evt.publicRegistrationId) {
           setHasPublicLink(true);
-          const origin = window.location.origin;
-          setPublicLink(`${origin}/r/${tenantId}/${eventId}/${evt.publicRegistrationId}`);
+          setPublicLink(`${window.location.origin}/r/${tenantId}/${eventId}/${evt.publicRegistrationId}`);
         } else {
           setHasPublicLink(false);
           setPublicLink('');
@@ -85,24 +129,11 @@ const EditEvent = () => {
       }
     };
     if (tenantId && eventId) loadEvent();
-  }, [tenantId, eventId]);
-
-  const toLocalInput = (date) => {
-    const pad = (n) => String(n).padStart(2, '0');
-    const yyyy = date.getFullYear();
-    const mm = pad(date.getMonth() + 1);
-    const dd = pad(date.getDate());
-    const hh = pad(date.getHours());
-    const mi = pad(date.getMinutes());
-    return `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
-  };
+  }, [tenantId, eventId, legacyEventToFormData]);
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value
-    }));
+    setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
     if (errors[name]) setErrors(prev => ({ ...prev, [name]: '' }));
   };
 
@@ -111,52 +142,52 @@ const EditEvent = () => {
     if (!formData.name.trim()) newErrors.name = 'Event name is required';
     if (!formData.description.trim()) newErrors.description = 'Event description is required';
     if (!formData.startDate) newErrors.startDate = 'Start date is required';
-
-    if (formData.startDate && formData.endDate) {
-      const start = new Date(formData.startDate);
-      const end = new Date(formData.endDate);
-      if (end < start) newErrors.endDate = 'End date cannot be before start date';
+    if (formData.startDate && formData.endDate && new Date(formData.endDate) < new Date(formData.startDate)) {
+      newErrors.endDate = 'End date cannot be before start date';
     }
-
-    if (formData.registrationStart && formData.registrationEnd) {
-      const rStart = new Date(formData.registrationStart);
-      const rEnd = new Date(formData.registrationEnd);
-      if (rEnd < rStart) newErrors.registrationEnd = 'Registration end cannot be before registration start';
+    if (formData.registrationStart && formData.registrationEnd && new Date(formData.registrationEnd) < new Date(formData.registrationStart)) {
+      newErrors.registrationEnd = 'Registration end cannot be before registration start';
     }
-
     if (formData.contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.contactEmail)) {
       newErrors.contactEmail = 'Please enter a valid email address';
     }
-
     if (formData.contactPhone && !/^[+]?([0-9\s\-()]){7,16}$/.test(formData.contactPhone)) {
       newErrors.contactPhone = 'Please enter a valid phone number';
     }
-
     if (formData.maxAttendees && (isNaN(formData.maxAttendees) || parseInt(formData.maxAttendees) < 1)) {
       newErrors.maxAttendees = 'Max attendees must be a positive number';
     }
-
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validateForm()) return;
+    if (formTemplate && formTemplate.fields?.length) {
+      const { valid, errors: defErrors } = validateFormByDefinition(formData, formTemplate.fields);
+      setErrors(defErrors);
+      if (!valid) return;
+    } else if (!validateForm()) return;
+
     setSaving(true);
     setError('');
-
     try {
       const service = createEventService(tenantId);
-      const updates = {
-        ...formData,
-        maxAttendees: formData.maxAttendees ? parseInt(formData.maxAttendees) : null,
-        tags: formData.tags ? formData.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
-        startDate: formData.startDate ? new Date(formData.startDate) : null,
-        endDate: formData.endDate ? new Date(formData.endDate) : null,
-        registrationStart: formData.registrationStart ? new Date(formData.registrationStart) : null,
-        registrationEnd: formData.registrationEnd ? new Date(formData.registrationEnd) : null
-      };
+      let updates;
+      if (formTemplate && formTemplate.fields?.length) {
+        updates = formValuesToEventPayload(formData, formTemplate.fields, formTemplate.id);
+        if (!updates.status) updates.status = formData.status || 'active';
+      } else {
+        updates = {
+          ...formData,
+          maxAttendees: formData.maxAttendees ? parseInt(formData.maxAttendees) : null,
+          tags: formData.tags ? formData.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
+          startDate: formData.startDate ? new Date(formData.startDate) : null,
+          endDate: formData.endDate ? new Date(formData.endDate) : null,
+          registrationStart: formData.registrationStart ? new Date(formData.registrationStart) : null,
+          registrationEnd: formData.registrationEnd ? new Date(formData.registrationEnd) : null
+        };
+      }
       await service.updateEvent(eventId, updates);
       setSuccess(true);
       setTimeout(() => navigate('/events'), 1400);
@@ -168,26 +199,18 @@ const EditEvent = () => {
     }
   };
 
-  const handleCancel = () => navigate('/events');
-
   const togglePublicLink = async (enable) => {
     try {
       const service = createEventService(tenantId);
       if (enable) {
-        // Generate token if missing
-        const genToken = () => {
-          const part = () => Math.random().toString(36).slice(2, 12);
-          return (part() + part()).slice(0, 20);
-        };
-        const token = genToken();
+        const part = () => Math.random().toString(36).slice(2, 12);
+        const token = (part() + part()).slice(0, 20);
         await service.updateEvent(eventId, { publicRegistrationId: token });
-        const origin = window.location.origin;
-        const url = `${origin}/r/${tenantId}/${eventId}/${token}`;
+        const url = `${window.location.origin}/r/${tenantId}/${eventId}/${token}`;
         setHasPublicLink(true);
         setPublicLink(url);
         try { await navigator.clipboard.writeText(url); } catch {}
       } else {
-        // Remove token
         await service.updateEvent(eventId, { publicRegistrationId: null });
         setHasPublicLink(false);
         setPublicLink('');
@@ -200,180 +223,247 @@ const EditEvent = () => {
 
   if (loading) {
     return (
-      <div className="create-event-page" style={{ paddingTop: 40, textAlign: 'center' }}>
-        Loading event...
+      <div className="flex items-center justify-center py-24">
+        <div className="text-center">
+          <div className="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-sm text-slate-500">Loading event…</p>
+        </div>
       </div>
     );
   }
 
   if (success) {
     return (
-      <div className="create-event-page">
-        <div className="success-card">
-          <div className="success-icon"><i className="fas fa-check-circle"></i></div>
-          <h2 className="success-title">Event Updated Successfully!</h2>
-          <p className="success-message">Your changes have been saved.</p>
+      <div className="flex items-center justify-center py-16">
+        <div className="card p-10 text-center max-w-md w-full">
+          <div className="w-16 h-16 rounded-full bg-emerald-100 flex items-center justify-center mx-auto mb-4">
+            <svg className="w-8 h-8 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            </svg>
+          </div>
+          <h2 className="text-xl font-bold text-slate-900 mb-2">Event Updated Successfully!</h2>
+          <p className="text-slate-500 text-sm">Your changes have been saved. Redirecting…</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="create-event-page">
-      <div>
-        <button type="button" onClick={handleCancel} className="btn-back">
-          <i className="fas fa-arrow-left"></i> Back to Events
-        </button>
-        <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <h1 style={{ fontSize: '2rem', fontWeight: 700, margin: '0 0 8px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
-            <i className="fas fa-edit" style={{ color: '#16233a', fontSize: '2rem' }}></i>
-            Edit Event
-          </h1>
-          <p style={{ color: '#64748b', fontSize: '1.125rem', margin: 0 }}>Modify your event details and save changes</p>
+    <div className="max-w-3xl mx-auto">
+      {/* Page header */}
+      <div className="page-header">
+        <div>
+          <button type="button" onClick={() => navigate('/events')} className="btn-ghost btn-sm mb-3 -ml-2">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Back to Events
+          </button>
+          <h1 className="page-title">Edit Event</h1>
+          <p className="page-subtitle">Modify your event details and save changes</p>
         </div>
       </div>
 
       {error && (
-        <div className="alert-error">
-          <i className="fas fa-exclamation-triangle"></i>
+        <div className="alert-error mb-6">
+          <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
           {error}
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="form-card">
-        <div className="form-body">
-          <div className="form-section">
-            <h3 className="form-section-title"><i className="fas fa-info-circle" style={{ color: '#16233a' }}></i> Basic Information</h3>
-            <div className="form-row">
-              <div className="form-field">
-                <label htmlFor="name" className="form-label">Event Name <span style={{ color: '#dc2626' }}>*</span></label>
-                <input type="text" id="name" name="name" value={formData.name} onChange={handleInputChange} className={`form-input ${errors.name ? 'error' : ''}`} placeholder="Enter event name" />
-                {errors.name && <span className="form-error">⚠ {errors.name}</span>}
-              </div>
-              <div className="form-field">
-                <label htmlFor="eventType" className="form-label">Event Type</label>
-                <select id="eventType" name="eventType" value={formData.eventType} onChange={handleInputChange} className="form-select form-input">
-                  {eventTypes.map(type => (
-                    <option key={type.value} value={type.value}>{type.label}</option>
-                  ))}
-                </select>
-              </div>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {formTemplate && formTemplate.fields?.length ? (
+          <>
+            <div className="card p-6">
+              <SectionTitle>Event Details</SectionTitle>
+              <DynamicEventForm
+                formDefinition={formTemplate.fields}
+                values={formData}
+                onChange={(id, value) => { setFormData(p => ({ ...p, [id]: value })); if (errors[id]) setErrors(p => ({ ...p, [id]: '' })); }}
+                errors={errors}
+              />
             </div>
-            <div className="form-field full-width" style={{ marginTop: 24 }}>
-              <label htmlFor="description" className="form-label">Description <span style={{ color: '#dc2626' }}>*</span></label>
-              <textarea id="description" name="description" value={formData.description} onChange={handleInputChange} className={`form-textarea ${errors.description ? 'error' : ''}`} placeholder="Describe your event..." rows="4" />
-              {errors.description && <span className="form-error">⚠ {errors.description}</span>}
-            </div>
-          </div>
 
-          <div className="form-section">
-            <h3 className="form-section-title"><i className="fas fa-clock"></i> Date & Time</h3>
-            <div className="form-row">
-              <div className="form-field">
-                <label htmlFor="startDate" className="form-label">Start Date & Time <span style={{ color: '#dc2626' }}>*</span></label>
-                <input type="datetime-local" id="startDate" name="startDate" value={formData.startDate} onChange={handleInputChange} className={`form-input ${errors.startDate ? 'error' : ''}`} />
-                {errors.startDate && <span className="form-error">⚠ {errors.startDate}</span>}
-              </div>
-              <div className="form-field">
-                <label htmlFor="endDate" className="form-label">End Date & Time</label>
-                <input type="datetime-local" id="endDate" name="endDate" value={formData.endDate} onChange={handleInputChange} className={`form-input ${errors.endDate ? 'error' : ''}`} />
-                {errors.endDate && <span className="form-error">⚠ {errors.endDate}</span>}
-              </div>
-            </div>
-            <div className="form-row">
-              <div className="form-field">
-                <label htmlFor="registrationStart" className="form-label">Registration Start (optional)</label>
-                <input type="datetime-local" id="registrationStart" name="registrationStart" value={formData.registrationStart} onChange={handleInputChange} className={`form-input ${errors.registrationStart ? 'error' : ''}`} />
-                {errors.registrationStart && <span className="form-error">⚠ {errors.registrationStart}</span>}
-              </div>
-              <div className="form-field">
-                <label htmlFor="registrationEnd" className="form-label">Registration End (optional)</label>
-                <input type="datetime-local" id="registrationEnd" name="registrationEnd" value={formData.registrationEnd} onChange={handleInputChange} className={`form-input ${errors.registrationEnd ? 'error' : ''}`} />
-                {errors.registrationEnd && <span className="form-error">⚠ {errors.registrationEnd}</span>}
-              </div>
-            </div>
-          </div>
-
-          <div className="form-section">
-            <h3 className="form-section-title"><i className="fas fa-map-marker-alt"></i> Location & Details</h3>
-            <div className="form-row">
-              <div className="form-field">
-                <label htmlFor="location" className="form-label">Location</label>
-                <input type="text" id="location" name="location" value={formData.location} onChange={handleInputChange} className="form-input" placeholder="Event location or online meeting link" />
-              </div>
-              <div className="form-field">
-                <label htmlFor="maxAttendees" className="form-label">Max Attendees</label>
-                <input type="number" id="maxAttendees" name="maxAttendees" value={formData.maxAttendees} onChange={handleInputChange} className={`form-input ${errors.maxAttendees ? 'error' : ''}`} placeholder="Leave empty for unlimited" min="1" />
-                {errors.maxAttendees && <span className="form-error">⚠ {errors.maxAttendees}</span>}
-              </div>
-            </div>
-            <div className="form-field full-width" style={{ marginTop: 24 }}>
-              <label htmlFor="tags" className="form-label">Tags</label>
-              <input type="text" id="tags" name="tags" value={formData.tags} onChange={handleInputChange} className="form-input" placeholder="Enter tags separated by commas" />
-              <span className="form-hint">Separate multiple tags with commas</span>
-            </div>
-          </div>
-
-          <div className="form-section">
-            <h3 className="form-section-title"><i className="fas fa-address-book"></i> Contact Information</h3>
-            <div className="form-row">
-              <div className="form-field">
-                <label htmlFor="contactEmail" className="form-label">Contact Email</label>
-                <input type="email" id="contactEmail" name="contactEmail" value={formData.contactEmail} onChange={handleInputChange} className={`form-input ${errors.contactEmail ? 'error' : ''}`} placeholder="contact@example.com" />
-                {errors.contactEmail && <span className="form-error">⚠ {errors.contactEmail}</span>}
-              </div>
-              <div className="form-field">
-                <label htmlFor="contactPhone" className="form-label">Contact Phone</label>
-                <input type="tel" id="contactPhone" name="contactPhone" value={formData.contactPhone} onChange={handleInputChange} className={`form-input ${errors.contactPhone ? 'error' : ''}`} placeholder="+1 (555) 123-4567" />
-                {errors.contactPhone && <span className="form-error">⚠ {errors.contactPhone}</span>}
-              </div>
-            </div>
-          </div>
-
-          <div className="form-section">
-            <h3 className="form-section-title"><i className="fas fa-cog"></i> Settings</h3>
-            <div className="form-row">
-              <div className="form-field">
-                <label htmlFor="status" className="form-label">Status</label>
-                <select id="status" name="status" value={formData.status} onChange={handleInputChange} className="form-select form-input">
-                  <option value="active">Active</option>
-                  <option value="draft">Draft</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
-              </div>
-              <div className="form-field">
-                <div className="checkbox-field">
-                  <input type="checkbox" id="registrationRequired" name="registrationRequired" checked={formData.registrationRequired} onChange={handleInputChange} className="form-checkbox" />
-                  <label htmlFor="registrationRequired" className="form-label" style={{ marginBottom: 0 }}>Registration Required</label>
+            <div className="card p-6">
+              <SectionTitle>Settings</SectionTitle>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {!formTemplate.fields.some((f) => f.id === 'status') && (
+                  <Field label="Status">
+                    <select value={formData.status || 'active'} onChange={(e) => setFormData(p => ({ ...p, status: e.target.value }))} className="input">
+                      <option value="active">Active</option>
+                      <option value="draft">Draft</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                  </Field>
+                )}
+                <div className="flex flex-col gap-2">
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <input type="checkbox" id="enablePublicLink" checked={hasPublicLink} onChange={(e) => togglePublicLink(e.target.checked)}
+                      className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                    <span className="text-sm font-medium text-slate-700">Enable Public Registration Link</span>
+                  </label>
+                  {!hasPublicLink && <p className="text-xs text-slate-400 ml-7">Check to generate a public registration URL.</p>}
+                  {hasPublicLink && (
+                    <div className="ml-7 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                      <p className="text-xs font-semibold text-slate-700 mb-2">Public Registration Link</p>
+                      <div className="flex gap-2">
+                        <input type="text" readOnly value={publicLink} onFocus={(e) => e.target.select()} className="input flex-1 text-xs" />
+                        <button type="button" className="btn-secondary btn-sm"
+                          onClick={async () => { try { await navigator.clipboard.writeText(publicLink); } catch {} }}>Copy</button>
+                        <a href={publicLink} target="_blank" rel="noreferrer" className="btn-secondary btn-sm" style={{ textDecoration: 'none' }}>Open</a>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
-            <div className="form-row">
-              <div className="form-field">
-                <div className="checkbox-field">
-                  <input type="checkbox" id="enablePublicLink" checked={hasPublicLink} onChange={(e) => togglePublicLink(e.target.checked)} className="form-checkbox" />
-                  <label htmlFor="enablePublicLink" className="form-label" style={{ marginBottom: 0 }}>Enable Public Registration Link</label>
+          </>
+        ) : (
+          <>
+            {/* Basic Information */}
+            <div className="card p-6">
+              <SectionTitle>Basic Information</SectionTitle>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label="Event Name" required error={errors.name}>
+                  <input type="text" name="name" value={formData.name} onChange={handleInputChange}
+                    placeholder="Enter event name" className={`input ${errors.name ? 'input-error' : ''}`} />
+                </Field>
+                <Field label="Event Type">
+                  <select name="eventType" value={formData.eventType} onChange={handleInputChange} className="input">
+                    {eventTypes.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  </select>
+                </Field>
+                <div className="sm:col-span-2">
+                  <Field label="Description" required error={errors.description}>
+                    <textarea name="description" value={formData.description} onChange={handleInputChange}
+                      placeholder="Describe your event…" rows={4}
+                      className={`input resize-none ${errors.description ? 'input-error' : ''}`} />
+                  </Field>
                 </div>
-                {!hasPublicLink && <span className="form-hint">Check to generate a public registration URL.</span>}
+              </div>
+            </div>
+
+            {/* Date & Time */}
+            <div className="card p-6">
+              <SectionTitle>Date & Time</SectionTitle>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label="Start Date & Time" required error={errors.startDate}>
+                  <input type="datetime-local" name="startDate" value={formData.startDate} onChange={handleInputChange}
+                    className={`input ${errors.startDate ? 'input-error' : ''}`} />
+                </Field>
+                <Field label="End Date & Time" error={errors.endDate}>
+                  <input type="datetime-local" name="endDate" value={formData.endDate} onChange={handleInputChange}
+                    className={`input ${errors.endDate ? 'input-error' : ''}`} />
+                </Field>
+                <Field label="Registration Start (optional)" error={errors.registrationStart}>
+                  <input type="datetime-local" name="registrationStart" value={formData.registrationStart} onChange={handleInputChange}
+                    className={`input ${errors.registrationStart ? 'input-error' : ''}`} />
+                </Field>
+                <Field label="Registration End (optional)" error={errors.registrationEnd}>
+                  <input type="datetime-local" name="registrationEnd" value={formData.registrationEnd} onChange={handleInputChange}
+                    className={`input ${errors.registrationEnd ? 'input-error' : ''}`} />
+                </Field>
+              </div>
+            </div>
+
+            {/* Location & Details */}
+            <div className="card p-6">
+              <SectionTitle>Location & Details</SectionTitle>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label="Location">
+                  <input type="text" name="location" value={formData.location} onChange={handleInputChange}
+                    placeholder="Event location or meeting link" className="input" />
+                </Field>
+                <Field label="Max Attendees" error={errors.maxAttendees}>
+                  <input type="number" name="maxAttendees" value={formData.maxAttendees} onChange={handleInputChange}
+                    placeholder="Leave empty for unlimited" min="1"
+                    className={`input ${errors.maxAttendees ? 'input-error' : ''}`} />
+                </Field>
+                <div className="sm:col-span-2">
+                  <Field label="Tags" hint="Separate multiple tags with commas">
+                    <input type="text" name="tags" value={formData.tags} onChange={handleInputChange}
+                      placeholder="e.g. networking, tech, outdoor" className="input" />
+                  </Field>
+                </div>
+              </div>
+            </div>
+
+            {/* Contact Information */}
+            <div className="card p-6">
+              <SectionTitle>Contact Information</SectionTitle>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label="Contact Email" error={errors.contactEmail}>
+                  <input type="email" name="contactEmail" value={formData.contactEmail} onChange={handleInputChange}
+                    placeholder="contact@example.com" className={`input ${errors.contactEmail ? 'input-error' : ''}`} />
+                </Field>
+                <Field label="Contact Phone" error={errors.contactPhone}>
+                  <input type="tel" name="contactPhone" value={formData.contactPhone} onChange={handleInputChange}
+                    placeholder="+1 (555) 123-4567" className={`input ${errors.contactPhone ? 'input-error' : ''}`} />
+                </Field>
+              </div>
+            </div>
+
+            {/* Settings */}
+            <div className="card p-6">
+              <SectionTitle>Settings</SectionTitle>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label="Status">
+                  <select name="status" value={formData.status} onChange={handleInputChange} className="input">
+                    <option value="active">Active</option>
+                    <option value="draft">Draft</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </Field>
+                <div className="flex flex-col gap-2 pt-1">
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <input type="checkbox" name="registrationRequired" checked={formData.registrationRequired} onChange={handleInputChange}
+                      className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                    <span className="text-sm font-medium text-slate-700">Registration Required</span>
+                  </label>
+                </div>
+              </div>
+              <div className="mt-4 flex flex-col gap-2">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input type="checkbox" id="enablePublicLink" checked={hasPublicLink} onChange={(e) => togglePublicLink(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                  <span className="text-sm font-medium text-slate-700">Enable Public Registration Link</span>
+                </label>
+                {!hasPublicLink && <p className="text-xs text-slate-400 ml-7">Check to generate a public registration URL.</p>}
                 {hasPublicLink && (
-                  <div style={{ marginTop: 10, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12 }}>
-                    <div style={{ fontWeight: 600, marginBottom: 8, color: '#0f172a' }}>Public Registration Link</div>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <input type="text" readOnly value={publicLink} style={{ flex: 1, padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 6 }} onFocus={(e) => e.target.select()} />
-                      <button type="button" className="btn-submit" onClick={async () => { try { await navigator.clipboard.writeText(publicLink); } catch {} }}><i className="fas fa-copy"></i> Copy</button>
-                      <a href={publicLink} target="_blank" rel="noreferrer" className="btn-cancel" style={{ textDecoration: 'none' }}><i className="fas fa-external-link-alt"></i> Open</a>
+                  <div className="ml-7 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <p className="text-xs font-semibold text-slate-700 mb-2">Public Registration Link</p>
+                    <div className="flex gap-2">
+                      <input type="text" readOnly value={publicLink} onFocus={(e) => e.target.select()} className="input flex-1 text-xs" />
+                      <button type="button" className="btn-secondary btn-sm"
+                        onClick={async () => { try { await navigator.clipboard.writeText(publicLink); } catch {} }}>Copy</button>
+                      <a href={publicLink} target="_blank" rel="noreferrer" className="btn-secondary btn-sm" style={{ textDecoration: 'none' }}>Open</a>
                     </div>
                   </div>
                 )}
               </div>
             </div>
-          </div>
-        </div>
+          </>
+        )}
 
-        <div className="form-actions">
-          <button type="button" onClick={handleCancel} className="btn-cancel" disabled={saving}>Cancel</button>
-          <button type="submit" className="btn-submit" disabled={saving}>
-            {saving ? (<><div className="loading-spinner-small"></div> Saving...</>) : (<><i className="fas fa-save"></i> Save Changes</>)}
+        {/* Actions */}
+        <div className="flex items-center justify-end gap-3 pb-8">
+          <button type="button" onClick={() => navigate('/events')} className="btn-secondary" disabled={saving}>Cancel</button>
+          <button type="submit" className="btn-primary" disabled={saving}>
+            {saving ? (
+              <>
+                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                Saving…
+              </>
+            ) : (
+              <>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                Save Changes
+              </>
+            )}
           </button>
         </div>
       </form>
